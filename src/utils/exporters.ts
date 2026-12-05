@@ -1,5 +1,26 @@
 import * as XLSX from 'xlsx';
-import { FieldPoint, ProjectState } from '../types';
+import {
+  AssetItem,
+  AssetStatus,
+  AssumptionItem,
+  ExecutiveDecision,
+  FieldPoint,
+  IncidentTicket,
+  LocalQuoteItem,
+  MilesightLot,
+  Milestone,
+  PointStage,
+  ProcurementPackage,
+  ProjectPhase,
+  ProjectState,
+  RiskItem,
+  SeikoBatch,
+  SiteZone,
+  StaffingItem,
+  StatusLevel,
+  TicketSeverity,
+  TicketStatus,
+} from '../types';
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -13,174 +34,640 @@ function triggerDownload(blob: Blob, filename: string) {
 }
 
 /**
- * Generates a clean multi-sheet Excel (.xlsx) workbook.
- * Strictly preserves standard Left-to-Right (A, B, C, D...) worksheet views (no rightToLeft=true).
+ * Generates a comprehensive 14-sheet Master Excel (.xlsx) workbook.
+ * Strictly preserves standard Left-to-Right (A, B, C, D...) worksheet views (never sets rightToLeft=true).
+ * Every sheet exported here can be edited in Excel and re-imported via importMasterExcelWorkbook().
  */
 export function exportProjectToExcel(state: ProjectState) {
   const wb = XLSX.utils.book_new();
 
-  // 1. Schedule & WBS
-  const scheduleRows = state.phases.map((p) => ({
-    Stage: `Stage ${p.stageNum}`,
-    Phase_AR: p.name,
-    Phase_EN: p.enName,
-    Start_Date: p.startDate,
-    End_Date: p.endDate,
-    Calendar_Days: p.calendarDays,
-    Working_Days: p.workingDays ?? '-',
-    Holiday_Loss_Days: p.holidayLossDays,
-    Owner: p.owner,
-    Critical_Path: p.isCritical ? 'YES' : 'NO',
-    Control_Gate: p.isControlGate ? 'GATE' : '',
-    Progress_Pct: p.progress,
-    Status: p.status,
-    Notes: p.notes,
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(scheduleRows), 'Master_Schedule_WBS');
+  // 1. Executive Decisions
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.executiveDecisions.map((d) => ({
+        ID: d.id,
+        Title: d.title,
+        Owner: d.owner,
+        Deadline: d.deadline,
+        Status: d.status,
+        Description: d.description,
+      }))
+    ),
+    'Executive_Decisions'
+  );
 
-  // 2. Milestones
-  const milestoneRows = state.milestones.map((m) => ({
-    ID: m.id,
-    Milestone: m.title,
-    Target_Date: m.date,
-    Authority: m.authority,
-    Decision_Gate: m.isDecisionGate ? 'CRITICAL GATE' : 'Operational',
-    Status: m.status,
-    Notes: m.notes,
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(milestoneRows), 'Milestones_15');
+  // 2. Master Schedule & WBS
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.phases.map((p) => ({
+        ID: p.id,
+        Stage_Num: p.stageNum,
+        Phase_AR: p.name,
+        Phase_EN: p.enName,
+        Start_Date: p.startDate,
+        End_Date: p.endDate,
+        Calendar_Days: p.calendarDays,
+        Working_Days: p.workingDays ?? '',
+        Holiday_Loss_Days: p.holidayLossDays,
+        Owner: p.owner,
+        Critical_Path: p.isCritical ? 'YES' : 'NO',
+        Control_Gate: p.isControlGate ? 'YES' : 'NO',
+        Progress_Pct: p.progress,
+        Status: p.status,
+        Notes: p.notes,
+      }))
+    ),
+    'Master_Schedule_WBS'
+  );
 
-  // 3. 11 Sites Rollout Summary
-  const zoneRows = state.zones.map((z) => ({
-    Site_ID: z.id,
-    Site_AR: z.name,
-    Site_EN: z.enName,
-    Total_Points: z.totalPoints,
-    Surveyed: z.surveyedPoints,
-    Site_Ready: z.siteReadyPoints,
-    Kits_Released: z.kitReleasedPoints,
-    Installed: z.installedPoints,
-    Accepted: z.acceptedPoints,
-    Dismantled: z.dismantledPoints,
-    Teams: z.teams,
-    Techs_Per_Team: z.techsPerTeam,
-    Total_Techs: z.totalTechs,
-    Daily_Rate_Per_Team: z.dailyRatePerTeam,
-    Planned_Work_Days: z.plannedWorkDays,
-    Dismantle_After_Hajj: z.dismantleAfterSeason ? 'YES' : 'NO (Permanent)',
-    Reuse_1447H_Eligible: z.reuse1447Eligible ? 'YES' : 'NO',
-    Constraint: z.constraint,
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(zoneRows), 'Sites_11_Rollout');
+  // 3. Milestones
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.milestones.map((m) => ({
+        ID: m.id,
+        Milestone: m.title,
+        Target_Date: m.date,
+        Authority: m.authority,
+        Decision_Gate: m.isDecisionGate ? 'YES' : 'NO',
+        Status: m.status,
+        Notes: m.notes,
+      }))
+    ),
+    'Milestones_15'
+  );
 
-  // 4. Individual Coded Points
-  const pointRows = state.points.map((pt) => ({
-    Code: pt.code,
-    Zone_ID: pt.zoneId,
-    Name: pt.name,
-    Is_Demo: pt.isDemo ? 'DEMO' : 'ROLLOUT',
-    Stage: pt.stage,
-    Team: pt.assignedTeam,
-    Supervisor: pt.supervisor,
-    Service_Company: pt.serviceCompany,
-    GPS_Lat: pt.gpsLat,
-    GPS_Lng: pt.gpsLng,
-    Reader_Serial: pt.readerSerial,
-    Camera_Serial: pt.cameraSerial,
-    Router_Serial: pt.routerSerial,
-    Switch_Serial: pt.switchSerial,
-    SIM_Number: pt.simNumber,
-    Solar_Serial: pt.solarKitSerial,
-    LED_Serial: pt.ledSerial,
-    RFID_Accuracy_Pct: pt.rfidAccuracy ?? '',
-    AI_Count_Accuracy_Pct: pt.aiCountAccuracy ?? '',
-    Updated_At: pt.updatedAt,
-    Updated_By: pt.updatedBy,
-    Notes: pt.notes,
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pointRows), 'Field_Points_Coded');
+  // 4. Sites Rollout
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.zones.map((z) => ({
+        Site_ID: z.id,
+        Site_AR: z.name,
+        Site_EN: z.enName,
+        Category: z.category,
+        Kit_Type: z.kitType,
+        Total_Points: z.totalPoints,
+        Surveyed: z.surveyedPoints,
+        Site_Ready: z.siteReadyPoints,
+        Kits_Released: z.kitReleasedPoints,
+        Installed: z.installedPoints,
+        Accepted: z.acceptedPoints,
+        Dismantled: z.dismantledPoints,
+        Teams: z.teams,
+        Techs_Per_Team: z.techsPerTeam,
+        Total_Techs: z.totalTechs,
+        Daily_Rate_Per_Team: z.dailyRatePerTeam,
+        Planned_Work_Days: z.plannedWorkDays,
+        Dismantle_After_Hajj: z.dismantleAfterSeason ? 'YES' : 'NO',
+        Reuse_1447H_Eligible: z.reuse1447Eligible ? 'YES' : 'NO',
+        Lat: z.lat,
+        Lng: z.lng,
+        MapX: z.mapX,
+        MapY: z.mapY,
+        Constraint: z.constraint,
+        Technical_Feature: z.technicalFeature,
+      }))
+    ),
+    'Sites_11_Rollout'
+  );
 
-  // 5. Procurement Batches (Seiko + Milesight)
-  const seikoRows = state.seikoBatches.map((b) => ({
-    Supplier: 'Seiko RFID',
-    Batch: b.batchNo,
-    Dispatch_Date: b.dispatchDate,
-    Arrival_Window: b.arrivalWindow,
-    Readers_4Port: b.readers4Port,
-    Readers_8Port: b.readers8Port,
-    Antennas_A9: b.antennasA9,
-    Antennas_A12: b.antennasA12,
-    Share_Pct: b.sharePct,
-    Status: b.status,
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(seikoRows), 'Seiko_RFID_Batches');
+  // 5. Field Points Coded
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.points.map((pt) => ({
+        ID: pt.id,
+        Code: pt.code,
+        Zone_ID: pt.zoneId,
+        Name: pt.name,
+        Is_Demo: pt.isDemo ? 'DEMO' : 'ROLLOUT',
+        Stage: pt.stage,
+        Team: pt.assignedTeam,
+        Supervisor: pt.supervisor,
+        Service_Company: pt.serviceCompany,
+        GPS_Lat: pt.gpsLat,
+        GPS_Lng: pt.gpsLng,
+        Reader_Serial: pt.readerSerial,
+        Camera_Serial: pt.cameraSerial,
+        Router_Serial: pt.routerSerial,
+        Switch_Serial: pt.switchSerial,
+        SIM_Number: pt.simNumber,
+        Solar_Serial: pt.solarKitSerial,
+        LED_Serial: pt.ledSerial,
+        RFID_Accuracy_Pct: pt.rfidAccuracy ?? '',
+        AI_Count_Accuracy_Pct: pt.aiCountAccuracy ?? '',
+        Updated_By: pt.updatedBy,
+        Notes: pt.notes,
+      }))
+    ),
+    'Field_Points_Coded'
+  );
 
-  const iotRows = state.milesightLots.map((l) => ({
-    Supplier: 'Milesight IoT',
-    Lot: l.lotName,
-    Dispatch_Date: l.dispatchDate,
-    Arrival_Date: l.arrivalDate,
-    Gateways: l.gateways,
-    Sensors: l.sensors,
-    Status: l.status,
-    Blocker: l.blockerNote ?? '',
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(iotRows), 'Milesight_IoT_Lots');
+  // 6. Procurement Packages
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.procurementPackages.map((p) => ({
+        ID: p.id,
+        Name: p.name,
+        Vendor: p.vendor,
+        Scope_Summary: p.scopeSummary,
+        Current_Decision: p.currentDecision,
+        Open_Action: p.openAction,
+        Advance_Paid_Pct: p.advancePaidPct,
+        Status: p.status,
+        Critical_Path: p.onCriticalPath ? 'YES' : 'NO',
+      }))
+    ),
+    'Procurement_Packages'
+  );
 
-  // 6. CMDB Assets
-  const assetRows = state.assets.map((a) => ({
-    Serial_Number: a.serialNumber,
-    Category: a.category,
-    Model: a.model,
-    Batch_Ref: a.batchRef,
-    Status: a.status,
-    Reused_1447H: a.reusedFrom1447H ? 'YES' : 'NO',
-    Assigned_Point: a.assignedPointCode,
-    SIM_or_MAC: a.simOrMac,
-    Last_Checked: a.lastCheckedAt,
-    Notes: a.notes,
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(assetRows), 'CMDB_Assets');
+  // 7. Seiko Batches
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.seikoBatches.map((b) => ({
+        ID: b.id,
+        Batch: b.batchNo,
+        Dispatch_Date: b.dispatchDate,
+        Arrival_Window: b.arrivalWindow,
+        Readers_4Port: b.readers4Port,
+        Readers_8Port: b.readers8Port,
+        Antennas_A9: b.antennasA9,
+        Antennas_A12: b.antennasA12,
+        Share_Pct: b.sharePct,
+        Received_4Port: b.receivedQty4Port,
+        Received_8Port: b.receivedQty8Port,
+        Status: b.status,
+      }))
+    ),
+    'Seiko_RFID_Batches'
+  );
 
-  // 7. SLA Tickets
-  const ticketRows = state.tickets.map((t) => ({
-    Ticket_ID: t.id,
-    Title: t.title,
-    Point_Code: t.pointCode,
-    Asset_Serial: t.assetSerial,
-    Pipeline: t.pipeline,
-    Severity: t.severity,
-    SLA_Minutes: t.slaMinutes,
-    Elapsed_Minutes: t.elapsedMinutes,
-    Assigned_To: t.assignedTo,
-    Status: t.status,
-    Created_At: t.createdAt,
-    Resolution_Notes: t.resolutionNotes,
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ticketRows), 'SLA_Tickets');
+  // 8. Milesight IoT Lots
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.milesightLots.map((l) => ({
+        ID: l.id,
+        Lot: l.lotName,
+        Dispatch_Date: l.dispatchDate,
+        Arrival_Date: l.arrivalDate,
+        Gateways: l.gateways,
+        Sensors: l.sensors,
+        Status: l.status,
+        Blocker: l.blockerNote ?? '',
+      }))
+    ),
+    'Milesight_IoT_Lots'
+  );
 
-  // 8. Risks & Assumptions
-  const riskRows = state.risks.map((r) => ({
-    Risk_ID: r.id,
-    Risk: r.title,
-    Impact: r.impact,
-    Mitigation: r.mitigation,
-    Enabler_Authority: r.enabler,
-    Likelihood_1_5: r.likelihood,
-    Severity_1_5: r.severity,
-    Score: r.likelihood * r.severity,
-    Status: r.status,
-    Linked_Note: r.linkedNote ?? '',
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(riskRows), 'Critical_Risks');
+  // 9. Local Quotes
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.localQuotes.map((q) => ({
+        ID: q.id,
+        Item: q.item,
+        Qty: q.qty,
+        Unit: q.unit,
+        Spec: q.spec,
+        Order_Status: q.orderStatus,
+      }))
+    ),
+    'Local_Quotes'
+  );
+
+  // 10. CMDB Assets
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.assets.map((a) => ({
+        ID: a.id,
+        Serial_Number: a.serialNumber,
+        Category: a.category,
+        Model: a.model,
+        Batch_Ref: a.batchRef,
+        Status: a.status,
+        Reused_1447H: a.reusedFrom1447H ? 'YES' : 'NO',
+        Assigned_Point: a.assignedPointCode,
+        SIM_or_MAC: a.simOrMac,
+        Last_Checked: a.lastCheckedAt,
+        Notes: a.notes,
+      }))
+    ),
+    'CMDB_Assets'
+  );
+
+  // 11. SLA Tickets
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.tickets.map((t) => ({
+        Ticket_ID: t.id,
+        Title: t.title,
+        Point_Code: t.pointCode,
+        Zone_ID: t.zoneId,
+        Asset_Serial: t.assetSerial,
+        Pipeline: t.pipeline,
+        Severity: t.severity,
+        SLA_Minutes: t.slaMinutes,
+        Elapsed_Minutes: t.elapsedMinutes,
+        Assigned_To: t.assignedTo,
+        Status: t.status,
+        Resolution_Notes: t.resolutionNotes,
+      }))
+    ),
+    'SLA_Tickets'
+  );
+
+  // 12. Critical Risks
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.risks.map((r) => ({
+        Risk_ID: r.id,
+        Risk: r.title,
+        Impact: r.impact,
+        Mitigation: r.mitigation,
+        Enabler_Authority: r.enabler,
+        Likelihood_1_5: r.likelihood,
+        Severity_1_5: r.severity,
+        Status: r.status,
+        Linked_Note: r.linkedNote ?? '',
+      }))
+    ),
+    'Critical_Risks'
+  );
+
+  // 13. Assumptions
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.assumptions.map((a) => ({
+        ID: a.id,
+        Statement: a.statement,
+        Basis: a.basis,
+        Authority: a.authority,
+        Confirm_By: a.confirmBy,
+        Status: a.status,
+      }))
+    ),
+    'Assumptions'
+  );
+
+  // 14. Staffing
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.staffing.map((s) => ({
+        Group: s.group,
+        Role: s.role,
+        Count: s.count,
+        Note: s.note ?? '',
+      }))
+    ),
+    'Team_Staffing'
+  );
 
   const dateTag = new Date().toISOString().slice(0, 10);
-  XLSX.writeFile(wb, `AFAQY_Nusuk_1448H_Master_Report_${dateTag}.xlsx`);
+  XLSX.writeFile(wb, `AFAQY_Nusuk_1448H_Master_Workbook_${dateTag}.xlsx`);
+}
+
+function yesBool(val: unknown): boolean {
+  const s = String(val ?? '').trim().toUpperCase();
+  return s === 'YES' || s === 'TRUE' || s === '1' || s === 'نعم';
 }
 
 /**
- * Generates a Primavera P6 compatible .XER file (Version 19.12) with WBS, Tasks, Milestones, and FS dependencies.
+ * Master Multi-Sheet Excel Importer!
+ * Reads any modified sheets from the 14-sheet Master Workbook (or single-sheet survey points file)
+ * and merges them cleanly into ProjectState.
  */
+export async function importMasterExcelWorkbook(
+  file: File,
+  currentState: ProjectState
+): Promise<{ nextState: ProjectState; summary: string }> {
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const next: ProjectState = { ...currentState };
+  const touched: string[] = [];
+
+  const rowsOf = (name: string) =>
+    wb.SheetNames.includes(name)
+      ? XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[name])
+      : null;
+
+  const decRows = rowsOf('Executive_Decisions');
+  if (decRows && decRows.length > 0) {
+    next.executiveDecisions = decRows.map((r, i) => ({
+      id: Number(r.ID) || i + 1,
+      title: String(r.Title ?? ''),
+      owner: String(r.Owner ?? 'الوزارة'),
+      deadline: String(r.Deadline ?? '2026-11-15'),
+      status: (r.Status as ExecutiveDecision['status']) || 'pending',
+      description: String(r.Description ?? ''),
+    }));
+    touched.push(`القرارات (${decRows.length})`);
+  }
+
+  const schRows = rowsOf('Master_Schedule_WBS');
+  if (schRows && schRows.length > 0) {
+    next.phases = schRows.map((r, i) => ({
+      id: String(r.ID || `ph-imp-${i}`),
+      stageNum: Number(r.Stage_Num ?? i),
+      name: String(r.Phase_AR ?? ''),
+      enName: String(r.Phase_EN ?? ''),
+      startDate: String(r.Start_Date ?? '2026-12-15'),
+      endDate: String(r.End_Date ?? '2027-03-31'),
+      calendarDays: Number(r.Calendar_Days ?? 30),
+      workingDays: r.Working_Days === '' || r.Working_Days === '-' ? null : Number(r.Working_Days),
+      holidayLossDays: Number(r.Holiday_Loss_Days ?? 0),
+      owner: String(r.Owner ?? 'أفاقي'),
+      isCritical: yesBool(r.Critical_Path),
+      isControlGate: yesBool(r.Control_Gate),
+      progress: Number(r.Progress_Pct ?? 0),
+      status: (r.Status as StatusLevel) || 'pending',
+      notes: String(r.Notes ?? ''),
+    }));
+    touched.push(`المراحل (${schRows.length})`);
+  }
+
+  const msRows = rowsOf('Milestones_15');
+  if (msRows && msRows.length > 0) {
+    next.milestones = msRows.map((r, i) => ({
+      id: Number(r.ID) || i + 1,
+      title: String(r.Milestone ?? ''),
+      date: String(r.Target_Date ?? '2026-12-15'),
+      authority: String(r.Authority ?? 'الوزارة'),
+      isDecisionGate: yesBool(r.Decision_Gate) || String(r.Decision_Gate).includes('GATE'),
+      status: (r.Status as StatusLevel) || 'pending',
+      notes: String(r.Notes ?? ''),
+    }));
+    touched.push(`المعالم (${msRows.length})`);
+  }
+
+  const siteRows = rowsOf('Sites_11_Rollout');
+  if (siteRows && siteRows.length > 0) {
+    next.zones = siteRows.map((r, i) => ({
+      id: String(r.Site_ID || `site-${i}`),
+      name: String(r.Site_AR ?? ''),
+      enName: String(r.Site_EN ?? ''),
+      category: (r.Category as SiteZone['category']) || 'camps',
+      kitType: (r.Kit_Type as SiteZone['kitType']) || 'camp_4port',
+      totalPoints: Number(r.Total_Points ?? 0),
+      surveyedPoints: Number(r.Surveyed ?? 0),
+      siteReadyPoints: Number(r.Site_Ready ?? 0),
+      kitReleasedPoints: Number(r.Kits_Released ?? 0),
+      installedPoints: Number(r.Installed ?? 0),
+      acceptedPoints: Number(r.Accepted ?? 0),
+      dismantledPoints: Number(r.Dismantled ?? 0),
+      teams: Number(r.Teams ?? 1),
+      techsPerTeam: Number(r.Techs_Per_Team ?? 3),
+      totalTechs: Number(r.Total_Techs ?? 3),
+      dailyRatePerTeam: Number(r.Daily_Rate_Per_Team ?? 2),
+      plannedWorkDays: Number(r.Planned_Work_Days ?? 30),
+      dismantleAfterSeason: yesBool(r.Dismantle_After_Hajj),
+      reuse1447Eligible: yesBool(r.Reuse_1447H_Eligible),
+      lat: Number(r.Lat ?? 21.4133),
+      lng: Number(r.Lng ?? 39.8933),
+      mapX: Number(r.MapX ?? 45),
+      mapY: Number(r.MapY ?? 45),
+      constraint: String(r.Constraint ?? ''),
+      technicalFeature: String(r.Technical_Feature ?? ''),
+    }));
+    touched.push(`المواقع (${siteRows.length})`);
+  }
+
+  const ptRows = rowsOf('Field_Points_Coded');
+  if (ptRows && ptRows.length > 0) {
+    next.points = mapRowsToFieldPoints(ptRows, currentState.points);
+    touched.push(`النقاط (${ptRows.length})`);
+  }
+
+  const pkgRows = rowsOf('Procurement_Packages');
+  if (pkgRows && pkgRows.length > 0) {
+    next.procurementPackages = pkgRows.map((r, i) => ({
+      id: String(r.ID || `pkg-${i}`),
+      name: String(r.Name ?? ''),
+      vendor: String(r.Vendor ?? ''),
+      scopeSummary: String(r.Scope_Summary ?? ''),
+      currentDecision: String(r.Current_Decision ?? ''),
+      openAction: String(r.Open_Action ?? ''),
+      advancePaidPct: Number(r.Advance_Paid_Pct ?? 0),
+      status: (r.Status as ProcurementPackage['status']) || 'pending_dates',
+      onCriticalPath: yesBool(r.Critical_Path),
+    }));
+    touched.push(`حزم المشتريات (${pkgRows.length})`);
+  }
+
+  const skRows = rowsOf('Seiko_RFID_Batches');
+  if (skRows && skRows.length > 0) {
+    next.seikoBatches = skRows.map((r, i) => ({
+      id: String(r.ID || `sk-${i}`),
+      batchNo: String(r.Batch ?? ''),
+      dispatchDate: String(r.Dispatch_Date ?? ''),
+      arrivalWindow: String(r.Arrival_Window ?? ''),
+      arrivalStart: String(r.Dispatch_Date ?? ''),
+      arrivalEnd: String(r.Dispatch_Date ?? ''),
+      readers4Port: Number(r.Readers_4Port ?? 0),
+      readers8Port: Number(r.Readers_8Port ?? 0),
+      antennasA9: Number(r.Antennas_A9 ?? 0),
+      antennasA12: Number(r.Antennas_A12 ?? 0),
+      sharePct: Number(r.Share_Pct ?? 0),
+      receivedQty4Port: Number(r.Received_4Port ?? 0),
+      receivedQty8Port: Number(r.Received_8Port ?? 0),
+      status: (r.Status as SeikoBatch['status']) || 'pending_po',
+    }));
+    touched.push(`دفعات سايكو (${skRows.length})`);
+  }
+
+  const iotRows = rowsOf('Milesight_IoT_Lots');
+  if (iotRows && iotRows.length > 0) {
+    next.milesightLots = iotRows.map((r, i) => ({
+      id: String(r.ID || `ms-${i}`),
+      lotName: String(r.Lot ?? ''),
+      dispatchDate: String(r.Dispatch_Date ?? ''),
+      arrivalDate: String(r.Arrival_Date ?? ''),
+      gateways: Number(r.Gateways ?? 0),
+      sensors: Number(r.Sensors ?? 0),
+      status: (r.Status as MilesightLot['status']) || 'in_production',
+      blockerNote: r.Blocker ? String(r.Blocker) : undefined,
+    }));
+    touched.push(`دفعات IoT (${iotRows.length})`);
+  }
+
+  const lqRows = rowsOf('Local_Quotes');
+  if (lqRows && lqRows.length > 0) {
+    next.localQuotes = lqRows.map((r, i) => ({
+      id: String(r.ID || `lq-${i}`),
+      item: String(r.Item ?? ''),
+      qty: Number(r.Qty ?? 0),
+      unit: String(r.Unit ?? 'قطعة'),
+      spec: String(r.Spec ?? ''),
+      orderStatus: (r.Order_Status as LocalQuoteItem['orderStatus']) || 'quoted_not_ordered',
+    }));
+    touched.push(`المشتريات المحلية (${lqRows.length})`);
+  }
+
+  const astRows = rowsOf('CMDB_Assets');
+  if (astRows && astRows.length > 0) {
+    next.assets = astRows.map((r, i) => ({
+      id: String(r.ID || `ast-${i}`),
+      serialNumber: String(r.Serial_Number ?? `SN-${i}`).toUpperCase(),
+      category: (r.Category as AssetItem['category']) || 'RFID Reader 4-Port',
+      model: String(r.Model ?? ''),
+      batchRef: String(r.Batch_Ref ?? ''),
+      status: (r.Status as AssetStatus) || 'warehouse_new',
+      reusedFrom1447H: yesBool(r.Reused_1447H),
+      assignedPointCode: String(r.Assigned_Point ?? ''),
+      simOrMac: String(r.SIM_or_MAC ?? ''),
+      lastCheckedAt: String(r.Last_Checked ?? new Date().toISOString().slice(0, 10)),
+      notes: String(r.Notes ?? ''),
+    }));
+    touched.push(`أصول CMDB (${astRows.length})`);
+  }
+
+  const tktRows = rowsOf('SLA_Tickets');
+  if (tktRows && tktRows.length > 0) {
+    next.tickets = tktRows.map((r, i) => ({
+      id: String(r.Ticket_ID || `INC-${i + 1}`),
+      title: String(r.Title ?? ''),
+      pointCode: String(r.Point_Code ?? ''),
+      zoneId: String(r.Zone_ID ?? 'mina-camps'),
+      assetSerial: String(r.Asset_Serial ?? ''),
+      pipeline: (r.Pipeline as IncidentTicket['pipeline']) || 'RFID & Counting',
+      severity: (r.Severity as TicketSeverity) || 'P2',
+      slaMinutes: Number(r.SLA_Minutes ?? 120),
+      elapsedMinutes: Number(r.Elapsed_Minutes ?? 0),
+      assignedTo: String(r.Assigned_To ?? ''),
+      status: (r.Status as TicketStatus) || 'open',
+      createdAt: new Date().toISOString(),
+      resolutionNotes: String(r.Resolution_Notes ?? ''),
+    }));
+    touched.push(`البلاغات (${tktRows.length})`);
+  }
+
+  const rskRows = rowsOf('Critical_Risks');
+  if (rskRows && rskRows.length > 0) {
+    next.risks = rskRows.map((r, i) => ({
+      id: Number(r.Risk_ID) || i + 1,
+      title: String(r.Risk ?? ''),
+      impact: String(r.Impact ?? ''),
+      mitigation: String(r.Mitigation ?? ''),
+      enabler: String(r.Enabler_Authority ?? ''),
+      likelihood: Math.max(1, Math.min(5, Number(r.Likelihood_1_5 ?? 3))) as 1 | 2 | 3 | 4 | 5,
+      severity: Math.max(1, Math.min(5, Number(r.Severity_1_5 ?? 4))) as 1 | 2 | 3 | 4 | 5,
+      status: (r.Status as RiskItem['status']) || 'open',
+      linkedNote: r.Linked_Note ? String(r.Linked_Note) : undefined,
+    }));
+    touched.push(`المخاطر (${rskRows.length})`);
+  }
+
+  const asmRows = rowsOf('Assumptions');
+  if (asmRows && asmRows.length > 0) {
+    next.assumptions = asmRows.map((r, i) => ({
+      id: Number(r.ID) || i + 1,
+      statement: String(r.Statement ?? ''),
+      basis: String(r.Basis ?? ''),
+      authority: String(r.Authority ?? ''),
+      confirmBy: String(r.Confirm_By ?? ''),
+      status: (r.Status as AssumptionItem['status']) || 'pending',
+    }));
+    touched.push(`الافتراضات (${asmRows.length})`);
+  }
+
+  const stfRows = rowsOf('Team_Staffing');
+  if (stfRows && stfRows.length > 0) {
+    next.staffing = stfRows.map((r) => ({
+      group: String(r.Group ?? 'إدارة المشروع'),
+      role: String(r.Role ?? ''),
+      count: Number(r.Count ?? 1),
+      note: r.Note ? String(r.Note) : undefined,
+    })) as StaffingItem[];
+    touched.push(`التوظيف (${stfRows.length})`);
+  }
+
+  // Fallback: if user uploaded a single-sheet survey points file with arbitrary sheet name
+  if (touched.length === 0 && wb.SheetNames.length > 0) {
+    const firstSheetRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]]);
+    if (firstSheetRows.length > 0) {
+      const imported = mapRowsToFieldPoints(firstSheetRows, []);
+      next.points = [...imported, ...currentState.points];
+      touched.push(`نقاط المسح المستوردة (${imported.length})`);
+    }
+  }
+
+  if (touched.length === 0) {
+    throw new Error('لم يتم العثور على صفوف صالحة داخل ملف Excel.');
+  }
+
+  return {
+    nextState: { ...next, lastUpdated: new Date().toISOString() },
+    summary: touched.join(' · '),
+  };
+}
+
+function mapRowsToFieldPoints(
+  rows: Record<string, unknown>[],
+  existingPoints: FieldPoint[]
+): FieldPoint[] {
+  const now = new Date().toISOString();
+  return rows.map((row, idx) => {
+    const code = String(row.Code ?? row.code ?? row['الرمز'] ?? row['الكود'] ?? `IMP-${idx + 1}`);
+    const prev = existingPoints.find((p) => p.code === code);
+    const stage = (row.Stage as PointStage) ?? prev?.stage ?? 'surveyed';
+    const doneStage = stage === 'accepted' || stage === 'operational' || stage === 'installed';
+
+    return {
+      id: String(row.ID ?? prev?.id ?? `pt-imp-${Date.now()}-${idx}`),
+      code,
+      zoneId: String(row.Zone_ID ?? row.zoneId ?? row['المنطقة'] ?? prev?.zoneId ?? 'mina-camps'),
+      name: String(row.Name ?? row.name ?? row['الاسم'] ?? row['الموقع'] ?? prev?.name ?? `نقطة ${idx + 1}`),
+      isDemo: String(row.Is_Demo ?? '').toUpperCase() === 'DEMO' || Boolean(prev?.isDemo),
+      stage,
+      assignedTeam: String(row.Team ?? row['الفريق'] ?? prev?.assignedTeam ?? 'غير معين'),
+      supervisor: String(row.Supervisor ?? row['المشرف'] ?? prev?.supervisor ?? 'مصطفى مجدي'),
+      serviceCompany: String(row.Service_Company ?? row['شركة الخدمة'] ?? prev?.serviceCompany ?? 'بانتظار التخصيص'),
+      gpsLat: Number(row.GPS_Lat ?? row.lat ?? row['خط العرض'] ?? prev?.gpsLat ?? 21.4133) || 21.4133,
+      gpsLng: Number(row.GPS_Lng ?? row.lng ?? row['خط الطول'] ?? prev?.gpsLng ?? 39.8933) || 39.8933,
+      readerSerial: String(row.Reader_Serial ?? prev?.readerSerial ?? ''),
+      cameraSerial: String(row.Camera_Serial ?? prev?.cameraSerial ?? ''),
+      routerSerial: String(row.Router_Serial ?? prev?.routerSerial ?? ''),
+      switchSerial: String(row.Switch_Serial ?? prev?.switchSerial ?? ''),
+      simNumber: String(row.SIM_Number ?? prev?.simNumber ?? ''),
+      solarKitSerial: String(row.Solar_Serial ?? prev?.solarKitSerial ?? ''),
+      ledSerial: String(row.LED_Serial ?? prev?.ledSerial ?? ''),
+      rfidAccuracy: row.RFID_Accuracy_Pct !== '' && row.RFID_Accuracy_Pct !== undefined ? Number(row.RFID_Accuracy_Pct) : prev?.rfidAccuracy ?? null,
+      aiCountAccuracy: row.AI_Count_Accuracy_Pct !== '' && row.AI_Count_Accuracy_Pct !== undefined ? Number(row.AI_Count_Accuracy_Pct) : prev?.aiCountAccuracy ?? null,
+      checklist: prev?.checklist ?? {
+        permitApproved: doneStage,
+        frameHandoverSigned: doneStage,
+        powerOrSolarReady: doneStage,
+        readerMounted: doneStage,
+        cameraCalibrated: doneStage,
+        networkConnected: doneStage,
+        nusukPlatformVerified: stage === 'accepted' || stage === 'operational',
+        serviceCompanyHandover: stage === 'accepted' || stage === 'operational',
+      },
+      notes: String(row.Notes ?? row['ملاحظات'] ?? prev?.notes ?? ''),
+      updatedAt: now,
+      updatedBy: String(row.Updated_By ?? 'استيراد Excel'),
+    };
+  });
+}
+
+export async function parsePointsSpreadsheet(file: File): Promise<FieldPoint[]> {
+  const data = await file.arrayBuffer();
+  const wb = XLSX.read(data, { type: 'array' });
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+  return mapRowsToFieldPoints(rows, []);
+}
+
 export function exportToPrimaveraXER(state: ProjectState) {
   const now = new Date().toISOString().slice(0, 10);
   const lines: string[] = [
@@ -194,9 +681,9 @@ export function exportToPrimaveraXER(state: ProjectState) {
     '%T\tPROJWBS',
     '%F\twbs_id\tproj_id\tobs_id\tseq_num\test_wt\tproj_node_flag\tsum_data_flag\tstatus_code\twbs_short_name\twbs_name\tparent_wbs_id',
     '%R\t2000\t1001\t1\t1\t1\tY\tY\tWS_Open\tNUSUK-1448H\tAFAQY Nusuk Card Readers 1448H\t',
-    '%R\t2001\t1001\t1\t2\t1\tN\tY\tWS_Open\tPHASES\tMaster 9-Phase Roadmap\t2000',
-    '%R\t2002\t1001\t1\t3\t1\tN\tY\tWS_Open\tSITES\t11 Field Deployment Sites (1933 Points)\t2000',
-    '%R\t2003\t1001\t1\t4\t1\tN\tY\tWS_Open\tMILES\t15 Key Milestones & Decision Gates\t2000',
+    '%R\t2001\t1001\t1\t2\t1\tN\tY\tWS_Open\tPHASES\tMaster Roadmap\t2000',
+    '%R\t2002\t1001\t1\t3\t1\tN\tY\tWS_Open\tSITES\tField Deployment Sites\t2000',
+    '%R\t2003\t1001\t1\t4\t1\tN\tY\tWS_Open\tMILES\tKey Milestones & Decision Gates\t2000',
     '%T\tTASK',
     '%F\ttask_id\tproj_id\twbs_id\tclndr_id\tphys_complete_pct\trev_fdbk_flag\test_wt\tlock_plan_flag\tauto_compute_act_flag\tcomplete_pct_type\ttask_type\tduration_type\tstatus_code\ttask_code\ttask_name\ttarget_drtn_hr_cnt\tremain_drtn_hr_cnt\ttarget_start_date\ttarget_end_date',
   ];
@@ -246,9 +733,6 @@ export function exportToPrimaveraXER(state: ProjectState) {
   triggerDownload(blob, `AFAQY_Nusuk_1448H_PrimaveraP6_${now}.xer`);
 }
 
-/**
- * Generates an MS Project compatible MSPDI XML file.
- */
 export function exportToMSProjectXML(state: ProjectState) {
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -305,59 +789,4 @@ export function exportStateJSON(state: ProjectState) {
   const now = new Date().toISOString().slice(0, 10);
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json;charset=utf-8' });
   triggerDownload(blob, `nusuk-1448h-snapshot-${now}.json`);
-}
-
-/**
- * Parses an uploaded Excel (.xlsx) or CSV file of coded survey points into FieldPoint[] objects.
- */
-export async function parsePointsSpreadsheet(file: File): Promise<FieldPoint[]> {
-  const data = await file.arrayBuffer();
-  const wb = XLSX.read(data, { type: 'array' });
-  const sheet = wb.Sheets[wb.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
-  const now = new Date().toISOString();
-
-  return rows.map((row, idx) => {
-    const code = String(row.Code ?? row.code ?? row['الرمز'] ?? row['الكود'] ?? `IMP-${idx + 1}`);
-    const name = String(row.Name ?? row.name ?? row['الاسم'] ?? row['الموقع'] ?? `نقطة مستوردة ${idx + 1}`);
-    const zoneId = String(row.Zone_ID ?? row.zoneId ?? row['المنطقة'] ?? 'mina-camps');
-    const lat = Number(row.GPS_Lat ?? row.lat ?? row['خط العرض'] ?? 21.4133) || 21.4133;
-    const lng = Number(row.GPS_Lng ?? row.lng ?? row['خط الطول'] ?? 39.8933) || 39.8933;
-
-    return {
-      id: `pt-imp-${Date.now()}-${idx}`,
-      code,
-      zoneId,
-      name,
-      isDemo: String(row.Is_Demo ?? '').toUpperCase() === 'DEMO',
-      stage: 'surveyed',
-      assignedTeam: String(row.Team ?? row['الفريق'] ?? 'غير معين'),
-      supervisor: String(row.Supervisor ?? row['المشرف'] ?? 'مصطفى مجدي'),
-      serviceCompany: String(row.Service_Company ?? row['شركة الخدمة'] ?? 'بانتظار التخصيص'),
-      gpsLat: lat,
-      gpsLng: lng,
-      readerSerial: String(row.Reader_Serial ?? ''),
-      cameraSerial: String(row.Camera_Serial ?? ''),
-      routerSerial: String(row.Router_Serial ?? ''),
-      switchSerial: String(row.Switch_Serial ?? ''),
-      simNumber: String(row.SIM_Number ?? ''),
-      solarKitSerial: String(row.Solar_Serial ?? ''),
-      ledSerial: String(row.LED_Serial ?? ''),
-      rfidAccuracy: null,
-      aiCountAccuracy: null,
-      checklist: {
-        permitApproved: false,
-        frameHandoverSigned: false,
-        powerOrSolarReady: false,
-        readerMounted: false,
-        cameraCalibrated: false,
-        networkConnected: false,
-        nusukPlatformVerified: false,
-        serviceCompanyHandover: false,
-      },
-      notes: String(row.Notes ?? row['ملاحظات'] ?? 'مستورد من ملف المسح الميداني'),
-      updatedAt: now,
-      updatedBy: 'استيراد Excel',
-    };
-  });
 }

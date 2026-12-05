@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -10,41 +10,113 @@ import {
   BarChart,
   Bar,
   Legend,
+  PieChart,
+  Pie,
+  Cell,
 } from 'recharts';
 import {
+  Activity,
   AlertTriangle,
   CalendarClock,
   CheckCircle2,
   Cpu,
   Download,
+  Edit3,
+  Eye,
   FileSpreadsheet,
+  Flame,
+  Gauge,
+  LayoutGrid,
   MapPin,
+  MonitorPlay,
+  Plus,
   Printer,
   Radio,
   ShieldAlert,
+  Sparkles,
+  Trash2,
+  TrendingUp,
+  Upload,
   Users,
 } from 'lucide-react';
-import { NavTab, ProjectState } from '../types';
-import { KpiCard, ProgressBar, SectionHeader, StatusBadge } from './ui';
-import { exportProjectToExcel, exportToPrimaveraXER } from '../utils/exporters';
+import { ExecutiveDecision, NavTab, ProjectState } from '../types';
+import {
+  AnimatedNumber,
+  CollapsibleCard,
+  DrilldownDrawer,
+  KpiCard,
+  ProgressBar,
+  RadialGauge,
+  SectionHeader,
+  StatusBadge,
+} from './ui';
+import { EditorField, RecordEditorModal } from './RecordEditorModal';
+import {
+  exportProjectToExcel,
+  exportToPrimaveraXER,
+  importMasterExcelWorkbook,
+} from '../utils/exporters';
 
 interface Props {
   state: ProjectState;
-  onUpdateDecisionStatus: (id: number, status: 'approved' | 'pending' | 'critical') => void;
+  onMutate: (updater: (prev: ProjectState) => ProjectState) => void;
   onNavigate: (tab: NavTab) => void;
 }
 
-function daysBetween(targetIso: string): number {
-  const today = new Date();
-  const target = new Date(targetIso);
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+const DECISION_FIELDS: EditorField[] = [
+  { key: 'title', label: 'عنوان القرار الحاكم', type: 'text', required: true, colSpan: 2 },
+  { key: 'owner', label: 'الجهة صاحبة القرار', type: 'text', required: true },
+  { key: 'deadline', label: 'آخر موعد للحسم', type: 'date', required: true },
+  {
+    key: 'status',
+    label: 'حالة القرار',
+    type: 'select',
+    options: [
+      { value: 'critical', label: 'قرار حرج (مفتوح)' },
+      { value: 'pending', label: 'قيد المتابعة' },
+      { value: 'approved', label: 'معتمد ومنجز' },
+    ],
+  },
+  { key: 'description', label: 'تفاصيل القرار وأثره على المشروع', type: 'textarea', required: true },
+];
+
+const HEADER_FIELDS: EditorField[] = [
+  { key: 'projectTitle', label: 'اسم المشروع الرسمي', type: 'text', required: true, colSpan: 2 },
+  { key: 'season', label: 'الموسم / التقويم', type: 'text', required: true },
+  { key: 'ministryFilesPrepared', label: 'عدد ملفات الوزارة المجهزة', type: 'number', required: true },
+];
+
+function computeCountdown(targetIso: string) {
+  const diff = Math.max(0, new Date(targetIso).getTime() - Date.now());
+  const days = Math.floor(diff / 86400000);
+  const hours = Math.floor((diff % 86400000) / 3600000);
+  const minutes = Math.floor((diff % 3600000) / 60000);
+  const seconds = Math.floor((diff % 60000) / 1000);
+  return { days, hours, minutes, seconds };
 }
 
-export const ExecutiveDashboard: React.FC<Props> = ({
-  state,
-  onUpdateDecisionStatus,
-  onNavigate,
-}) => {
+type DrillType = 'scope' | 'demos' | 'installed' | 'teams' | 'gates' | 'tickets' | null;
+
+export const ExecutiveDashboard: React.FC<Props> = ({ state, onMutate, onNavigate }) => {
+  const [editingDecision, setEditingDecision] = useState<ExecutiveDecision | null>(null);
+  const [addingDecision, setAddingDecision] = useState(false);
+  const [editingHeader, setEditingHeader] = useState(false);
+  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [tvWallMode, setTvWallMode] = useState(false);
+  const [drilldown, setDrilldown] = useState<DrillType>(null);
+  const [zoneCategoryFilter, setZoneCategoryFilter] = useState<'all' | 'camps' | 'corridors' | 'permanent' | 'cameras'>('all');
+  const [arafatClock, setArafatClock] = useState(() => computeCountdown('2027-05-15T05:00:00+03:00'));
+  const [cutoffClock, setCutoffClock] = useState(() => computeCountdown('2027-04-14T23:59:59+03:00'));
+  const excelInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setArafatClock(computeCountdown('2027-05-15T05:00:00+03:00'));
+      setCutoffClock(computeCountdown('2027-04-14T23:59:59+03:00'));
+    }, 1000);
+    return () => clearInterval(id);
+  }, []);
+
   const totalPoints = state.zones.reduce((acc, z) => acc + z.totalPoints, 0);
   const totalSurveyed = state.zones.reduce((acc, z) => acc + z.surveyedPoints, 0);
   const totalSiteReady = state.zones.reduce((acc, z) => acc + z.siteReadyPoints, 0);
@@ -54,21 +126,31 @@ export const ExecutiveDashboard: React.FC<Props> = ({
   const totalTechs = state.zones.reduce((acc, z) => acc + z.totalTechs, 0);
 
   const demoPoints = state.points.filter((p) => p.isDemo);
-  const demosDone = demoPoints.filter((p) => p.stage === 'installed' || p.stage === 'accepted' || p.stage === 'operational').length;
+  const demosDone = demoPoints.filter(
+    (p) => p.stage === 'installed' || p.stage === 'accepted' || p.stage === 'operational'
+  ).length;
 
-  const openDecisionGates = state.milestones.filter((m) => m.isDecisionGate && m.status !== 'done').length;
-  const openTickets = state.tickets.filter((t) => t.status !== 'resolved').length;
-  const p1Tickets = state.tickets.filter((t) => t.severity === 'P1' && t.status !== 'resolved').length;
+  const decisionGates = state.milestones.filter((m) => m.isDecisionGate);
+  const closedGates = decisionGates.filter((m) => m.status === 'done').length;
+  const openDecisionGates = decisionGates.length - closedGates;
+  const openTickets = state.tickets.filter((t) => t.status !== 'resolved');
+  const p1Tickets = openTickets.filter((t) => t.severity === 'P1');
 
-  const daysToArafat = daysBetween('2027-05-15');
-  const daysToCutoff = daysBetween('2027-04-14');
-  const daysToFirmware = daysBetween('2026-12-10');
+  const surveyPct = Math.round((totalSurveyed / Math.max(1, totalPoints)) * 100);
+  const demoPct = Math.round((demosDone / Math.max(1, demoPoints.length)) * 100);
+  const gatesPct = Math.round((closedGates / Math.max(1, decisionGates.length)) * 100);
+  const approvedDecisions = state.executiveDecisions.filter((d) => d.status === 'approved').length;
 
-  // Planned S-Curve vs Actual Cumulative Progress (Dec 2026 - Apr 2027)
-  // Reflects early Mina corridors + 1447H reuse, rapid Jan-Feb ramp, Ramadan/Eid slowdown (17 days loss), finish by 31 Mar + 15d reserve
+  const overallWeightedPct = Math.round(
+    (totalSurveyed / Math.max(1, totalPoints)) * 20 +
+      (totalSiteReady / Math.max(1, totalPoints)) * 20 +
+      (totalInstalled / Math.max(1, totalPoints)) * 40 +
+      (totalAccepted / Math.max(1, totalPoints)) * 20
+  );
+
   const sCurveData = [
-    { label: 'ديسمبر 15', planned: 45, actual: totalInstalled + 4, readiness: totalSiteReady },
-    { label: 'يناير 01', planned: 220, actual: totalInstalled > 50 ? totalInstalled : null, readiness: null },
+    { label: 'ديسمبر 15', planned: 45, actual: totalInstalled, readiness: totalSiteReady },
+    { label: 'يناير 01', planned: 220, actual: totalInstalled > 45 ? totalInstalled : null, readiness: null },
     { label: 'يناير 15', planned: 540, actual: null, readiness: null },
     { label: 'فبراير 01', planned: 960, actual: null, readiness: null },
     { label: 'فبراير 15', planned: 1320, actual: null, readiness: null },
@@ -78,7 +160,11 @@ export const ExecutiveDashboard: React.FC<Props> = ({
     { label: 'أبريل 14 (حد الإيقاف)', planned: totalPoints, actual: null, readiness: null },
   ];
 
-  const zoneChartData = state.zones.map((z) => ({
+  const visibleZones = state.zones.filter(
+    (z) => zoneCategoryFilter === 'all' || z.category === zoneCategoryFilter
+  );
+
+  const zoneChartData = visibleZones.map((z) => ({
     name: z.name.replace('مخيمات ', '').replace('محطات ', 'محطة '),
     مرصود: z.surveyedPoints,
     جاهز_ميدانياً: z.siteReadyPoints,
@@ -86,153 +172,376 @@ export const ExecutiveDashboard: React.FC<Props> = ({
     متبقي_مسح: Math.max(0, z.totalPoints - z.surveyedPoints),
   }));
 
-  const overallWeightedPct = Math.round(
-    (totalSurveyed / Math.max(1, totalPoints)) * 20 +
-      (totalSiteReady / Math.max(1, totalPoints)) * 20 +
-      (totalInstalled / Math.max(1, totalPoints)) * 40 +
-      (totalAccepted / Math.max(1, totalPoints)) * 20
-  );
+  const categoryPieData = [
+    { name: 'مخيمات منى وعرفات', value: state.zones.filter((z) => z.category === 'camps').reduce((s, z) => s + z.totalPoints, 0), color: '#10b981' },
+    { name: 'الممرات الشمسية', value: state.zones.filter((z) => z.category === 'corridors').reduce((s, z) => s + z.totalPoints, 0), color: '#f59e0b' },
+    { name: 'مواقع دائمة (حرم/جمرات/سار)', value: state.zones.filter((z) => z.category === 'permanent').reduce((s, z) => s + z.totalPoints, 0), color: '#0ea5e9' },
+    { name: 'كاميرات الوزارة', value: state.zones.filter((z) => z.category === 'cameras').reduce((s, z) => s + z.totalPoints, 0), color: '#6366f1' },
+  ];
+
+  const tickerItems = [
+    `LIVE · النطاق الإجمالي: ${totalPoints.toLocaleString('en-US')} نقطة عبر ${state.zones.length} موقعًا`,
+    `الرصد الميداني: ${totalSurveyed.toLocaleString('en-US')} نقطة مُرمّزة بالإحداثيات (${surveyPct}%)`,
+    `الديموهات الميدانية: ${demosDone} من ${demoPoints.length} مركّبة ومعتمدة`,
+    `القوة الميدانية: ${totalTeams} فريقًا (${totalTechs} فنيًا) لإنجاز التركيب في 30 يوم عمل متوازٍ`,
+    `توريد Seiko RFID: 1,850 قارئ و 8,800 هوائي على 4 دفعات`,
+    `توريد Milesight IoT: 850 بوابة و 10,000 حساس حرارة ورطوبة`,
+    p1Tickets.length > 0 ? `تنبيه عاجل: ${p1Tickets.length} بلاغ حرج P1 قيد المتابعة` : 'غرفة العمليات مستقرة بدون بلاغات P1 حرجة',
+  ];
+
+  const handleMasterExcelImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { nextState, summary } = await importMasterExcelWorkbook(file, state);
+      onMutate(() => nextState);
+      setBannerMsg(`تم تحديث المنظومة بالكامل من ملف Excel: ${summary}`);
+    } catch (err) {
+      setBannerMsg(err instanceof Error ? err.message : 'تعذر قراءة ملف Excel');
+    } finally {
+      e.target.value = '';
+    }
+  };
 
   return (
-    <div className="space-y-6">
+    <div className={`space-y-6 ${tvWallMode ? 'fixed inset-0 z-50 bg-slate-950 text-white overflow-y-auto p-6 sm:p-8' : ''}`}>
+      {/* Live Operations Ticker Strip */}
+      <div className="no-print rounded-2xl bg-slate-900 dark:bg-slate-900/95 text-white border border-emerald-500/30 px-4 py-2.5 shadow-md flex items-center gap-3 overflow-hidden">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold shrink-0 shadow-sm">
+          <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+          بث العمليات الحي
+        </span>
+        <div className="flex-1 overflow-hidden text-xs text-emerald-100/90 font-medium">
+          <div className="animate-ticker">
+            {tickerItems.map((txt, idx) => (
+              <span key={idx} className="mx-6">
+                • {txt}
+              </span>
+            ))}
+          </div>
+        </div>
+        <button
+          onClick={() => setTvWallMode((v) => !v)}
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold shrink-0 transition ${
+            tvWallMode
+              ? 'bg-rose-600 hover:bg-rose-700 text-white'
+              : 'bg-gold-500/20 hover:bg-gold-500/30 text-gold-400 border border-gold-400/40'
+          }`}
+          title="تفعيل وضع شاشة العرض العملاقة للاجتماعات وغرفة العمليات"
+        >
+          <MonitorPlay className="w-3.5 h-3.5" />
+          {tvWallMode ? 'إغلاق وضع الشاشة العملاقة (ESC)' : 'وضع شاشة العرض الحية (TV Mode)'}
+        </button>
+      </div>
+
       <SectionHeader
         title="غرفة القيادة التنفيذية — مشروع قارئات نُسُك 1448هـ"
-        subtitle="شركة أفاقي لتقنية المعلومات · متابعة حية للجدول الزمني، الجاهزية الميدانية، التوريدات، ومسارات البيانات"
+        subtitle={`${state.projectTitle} · ${state.season} · انقر على أي كرت رقمي لفتح تفاصيله الفورية`}
         actions={
           <>
+            <input
+              ref={excelInputRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleMasterExcelImport}
+              className="hidden"
+            />
+            <button
+              onClick={() => excelInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition"
+            >
+              <Upload className="w-4 h-4" />
+              استيراد Excel الشامل
+            </button>
             <button
               onClick={() => exportProjectToExcel(state)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-sm transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm transition"
             >
               <FileSpreadsheet className="w-4 h-4" />
-              تصدير تقرير Excel الشامل
+              تصدير Excel الشامل (12 شيت)
             </button>
             <button
               onClick={() => exportToPrimaveraXER(state)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white text-xs font-semibold shadow-sm transition"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 text-white text-xs font-semibold shadow-sm transition"
             >
               <Download className="w-4 h-4" />
-              تصدير Primavera (.xer)
+              Primavera (.xer)
             </button>
             <button
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold transition"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 text-xs font-semibold transition"
             >
               <Printer className="w-4 h-4" />
-              طباعة إحاطة القيادة
+              طباعة
             </button>
           </>
         }
       />
 
-      {/* Strategic Countdown Hero Banner */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-l from-nusuk-950 via-nusuk-900 to-slate-900 text-white p-5 sm:p-6 shadow-lg border border-emerald-800/40">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/20 border border-gold-400/30 text-gold-400 text-xs font-semibold mb-2">
-              <CalendarClock className="w-3.5 h-3.5" />
-              المرساة الحاكمة بتقويم أم القرى: يوم عرفة 9 ذو الحجة 1448هـ (15 مايو 2027)
-            </div>
-            <h3 className="text-lg sm:text-xl font-bold">
-              التقدم الموزون العام للمنظومة: <span className="text-emerald-300">{overallWeightedPct}%</span>
-            </h3>
-            <p className="text-xs sm:text-sm text-emerald-100/80 mt-1 max-w-2xl">
-              تم رصد وترميز <strong>{totalSurveyed.toLocaleString('en-US')}</strong> نقطة من أصل{' '}
-              <strong>{totalPoints.toLocaleString('en-US')}</strong> عبر 11 موقعًا، وتركيب{' '}
-              <strong>{demosDone} من {demoPoints.length}</strong> ديموهات، وتجهيز{' '}
-              <strong>{state.ministryFilesPrepared}</strong> ملفًا للوزارة.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-3 shrink-0">
-            <div className="bg-white/10 backdrop-blur rounded-xl px-3.5 py-2.5 text-center border border-white/10">
-              <div className="text-xl sm:text-2xl font-bold text-gold-400">
-                {daysToFirmware > 0 ? `${daysToFirmware} يوم` : 'اليوم!'}
-              </div>
-              <div className="text-[11px] text-emerald-100/80 mt-0.5">حسم Firmware IoT</div>
-              <div className="text-[10px] text-gold-400/90">10 ديسمبر 2026</div>
-            </div>
-            <div className="bg-white/10 backdrop-blur rounded-xl px-3.5 py-2.5 text-center border border-white/10">
-              <div className="text-xl sm:text-2xl font-bold text-amber-300">{Math.max(0, daysToCutoff)} يوم</div>
-              <div className="text-[11px] text-emerald-100/80 mt-0.5">آخر يوم تركيب</div>
-              <div className="text-[10px] text-amber-200/90">14 أبريل 2027</div>
-            </div>
-            <div className="bg-white/10 backdrop-blur rounded-xl px-3.5 py-2.5 text-center border border-white/10">
-              <div className="text-xl sm:text-2xl font-bold text-emerald-300">{Math.max(0, daysToArafat)} يوم</div>
-              <div className="text-[11px] text-emerald-100/80 mt-0.5">حتى يوم عرفة</div>
-              <div className="text-[10px] text-emerald-200/90">15 مايو 2027</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 6 Executive KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-        <KpiCard
-          title="نطاق العمل (11 موقعًا)"
-          value={totalPoints.toLocaleString('en-US')}
-          subtext={`مرصود ومُرمّز: ${totalSurveyed.toLocaleString('en-US')} (${Math.round((totalSurveyed / totalPoints) * 100)}%)`}
-          icon={<MapPin className="w-5 h-5" />}
-          accent="emerald"
-        />
-        <KpiCard
-          title="حالة الديموهات الميدانية"
-          value={`${demosDone} / ${demoPoints.length}`}
-          subtext="متبقي ديمو ممر عرفات"
-          icon={<CheckCircle2 className="w-5 h-5" />}
-          accent="gold"
-        />
-        <KpiCard
-          title="النقاط المركّبة والمعتمدة"
-          value={`${totalInstalled} / ${totalAccepted}`}
-          subtext={`جاهز للتركيب حاليًا: ${totalSiteReady} نقطة`}
-          icon={<Radio className="w-5 h-5" />}
-          accent="sky"
-        />
-        <KpiCard
-          title="فرق التركيب الميداني"
-          value={`${totalTeams} فريقًا`}
-          subtext={`${totalTechs} فنيًا · 30 يوم عمل متوازٍ`}
-          icon={<Users className="w-5 h-5" />}
-          accent="indigo"
-        />
-        <KpiCard
-          title="بوابات القرار المفتوحة"
-          value={`${openDecisionGates} / 7`}
-          subtext="بيد الوزارة وكدانة وعلم"
-          icon={<ShieldAlert className="w-5 h-5" />}
-          accent={openDecisionGates > 0 ? 'rose' : 'emerald'}
-        />
-        <KpiCard
-          title="بلاغات SLA والتكامل"
-          value={openTickets}
-          subtext={p1Tickets > 0 ? `${p1Tickets} بلاغ حرج P1 مفتوح` : 'لا توجد بلاغات P1'}
-          icon={<AlertTriangle className="w-5 h-5" />}
-          accent={p1Tickets > 0 ? 'rose' : 'slate'}
-        />
-      </div>
-
-      {/* 4 Executive Decisions Unlocking Execution */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              أربع قرارات تفتح مسار التنفيذ (بوابات التحكم الحاكمة)
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              اضغط على حالة أي قرار لتحديثه مباشرة — أي تأخير يستهلك هامش التركيب المتاح
-            </p>
-          </div>
-          <button
-            onClick={() => onNavigate('schedule')}
-            className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
-          >
-            اختبار أثر التأخير على المسار الحرج ←
+      {bannerMsg && (
+        <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 px-4 py-3 text-xs font-semibold text-emerald-900 dark:text-emerald-200 flex items-center justify-between">
+          <span>{bannerMsg}</span>
+          <button onClick={() => setBannerMsg(null)} className="underline font-bold">
+            إغلاق
           </button>
         </div>
+      )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-          {state.executiveDecisions.map((dec) => {
+      {/* Royal War-Room Hero Banner with Live Second-by-Second Countdown */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-l from-nusuk-950 via-emerald-900 to-slate-950 text-white p-6 sm:p-8 shadow-2xl border border-emerald-500/30">
+        {/* Decorative subtle glow orbs */}
+        <div className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-emerald-500/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 right-1/3 w-72 h-72 rounded-full bg-gold-500/15 blur-3xl" />
+
+        <div className="relative flex flex-col xl:flex-row xl:items-center justify-between gap-6">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/20 border border-gold-400/40 text-gold-400 text-xs font-bold">
+                <CalendarClock className="w-4 h-4" />
+                المرساة الحاكمة بتقويم أم القرى: يوم عرفة 9 ذو الحجة 1448هـ (15 مايو 2027)
+              </span>
+              <button
+                onClick={() => setEditingHeader(true)}
+                className="no-print inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs text-emerald-100 transition"
+              >
+                <Edit3 className="w-3 h-3" /> تعديل عنوان المشروع
+              </button>
+            </div>
+
+            <div className="flex items-baseline gap-4 flex-wrap pt-1">
+              <div className="text-4xl sm:text-5xl font-black font-mono text-emerald-300 drop-shadow">
+                <AnimatedNumber value={overallWeightedPct} suffix="%" />
+              </div>
+              <div>
+                <div className="text-lg sm:text-xl font-extrabold text-white">مؤشر الجاهزية الموزون العام</div>
+                <div className="text-xs sm:text-sm text-emerald-100/80">
+                  شركة أفاقي لتقنية المعلومات · {state.ministryFilesPrepared} ملفًا وزاريًا جاهزًا · {approvedDecisions}/{state.executiveDecisions.length} قرارات حاكمة معتمدة
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Live Digital Clocks Readable from Across the Room */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
+            <div className="rounded-2xl bg-white/10 backdrop-blur-md border border-amber-400/30 px-5 py-3.5 text-center shadow-inner">
+              <div className="text-[11px] font-bold text-amber-300 mb-1 flex items-center justify-center gap-1.5">
+                <Flame className="w-3.5 h-3.5" /> العد التنازلي لآخر يوم تركيب (14 أبريل 2027)
+              </div>
+              <div className="flex items-center justify-center gap-2 font-mono" dir="ltr">
+                <div>
+                  <span className="text-2xl sm:text-3xl font-black text-white">{cutoffClock.days}</span>
+                  <span className="block text-[10px] text-amber-200">DAYS</span>
+                </div>
+                <span className="text-xl font-bold text-amber-400">:</span>
+                <div>
+                  <span className="text-2xl sm:text-3xl font-black text-white">{String(cutoffClock.hours).padStart(2, '0')}</span>
+                  <span className="block text-[10px] text-amber-200">HRS</span>
+                </div>
+                <span className="text-xl font-bold text-amber-400">:</span>
+                <div>
+                  <span className="text-2xl sm:text-3xl font-black text-white">{String(cutoffClock.minutes).padStart(2, '0')}</span>
+                  <span className="block text-[10px] text-amber-200">MIN</span>
+                </div>
+                <span className="text-xl font-bold text-amber-400">:</span>
+                <div>
+                  <span className="text-2xl sm:text-3xl font-black text-amber-300">{String(cutoffClock.seconds).padStart(2, '0')}</span>
+                  <span className="block text-[10px] text-amber-200">SEC</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-emerald-500/15 backdrop-blur-md border border-emerald-400/40 px-5 py-3.5 text-center shadow-inner">
+              <div className="text-[11px] font-bold text-emerald-300 mb-1 flex items-center justify-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" /> العد التنازلي ليوم عرفة (15 مايو 2027)
+              </div>
+              <div className="flex items-center justify-center gap-2 font-mono" dir="ltr">
+                <div>
+                  <span className="text-2xl sm:text-3xl font-black text-white">{arafatClock.days}</span>
+                  <span className="block text-[10px] text-emerald-200">DAYS</span>
+                </div>
+                <span className="text-xl font-bold text-emerald-400">:</span>
+                <div>
+                  <span className="text-2xl sm:text-3xl font-black text-white">{String(arafatClock.hours).padStart(2, '0')}</span>
+                  <span className="block text-[10px] text-emerald-200">HRS</span>
+                </div>
+                <span className="text-xl font-bold text-emerald-400">:</span>
+                <div>
+                  <span className="text-2xl sm:text-3xl font-black text-white">{String(arafatClock.minutes).padStart(2, '0')}</span>
+                  <span className="block text-[10px] text-emerald-200">MIN</span>
+                </div>
+                <span className="text-xl font-bold text-emerald-400">:</span>
+                <div>
+                  <span className="text-2xl sm:text-3xl font-black text-emerald-300">{String(arafatClock.seconds).padStart(2, '0')}</span>
+                  <span className="block text-[10px] text-emerald-200">SEC</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 6 Giant Interactive KPIs — Click ANY Card to Open Live Drilldown Drawer! */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <KpiCard
+          large={tvWallMode}
+          title={`نطاق العمل (${state.zones.length} موقعًا)`}
+          value={totalPoints}
+          subtext={`مرصود: ${totalSurveyed.toLocaleString('en-US')} (${surveyPct}%)`}
+          trendTag="انقر لعرض تفصيل المواقع ←"
+          icon={<MapPin className="w-6 h-6" />}
+          accent="emerald"
+          onClick={() => setDrilldown('scope')}
+        />
+        <KpiCard
+          large={tvWallMode}
+          title="الديموهات الميدانية"
+          value={`${demosDone} / ${demoPoints.length}`}
+          subtext="متبقي ديمو ممر عرفات"
+          trendTag="انقر لمعاينة الديموهات ←"
+          icon={<CheckCircle2 className="w-6 h-6" />}
+          accent="gold"
+          onClick={() => setDrilldown('demos')}
+        />
+        <KpiCard
+          large={tvWallMode}
+          title="المركّب والمعتمد"
+          value={`${totalInstalled} / ${totalAccepted}`}
+          subtext={`جاهز للتركيب الآن: ${totalSiteReady}`}
+          trendTag="انقر لحالة المواقع ←"
+          icon={<Radio className="w-6 h-6" />}
+          accent="sky"
+          onClick={() => setDrilldown('installed')}
+        />
+        <KpiCard
+          large={tvWallMode}
+          title="القوة الميدانية"
+          value={totalTeams}
+          subtext={`${totalTechs} فنيًا · 30 يوم عمل`}
+          trendTag="انقر لتوزيع الفرق ←"
+          icon={<Users className="w-6 h-6" />}
+          accent="indigo"
+          onClick={() => setDrilldown('teams')}
+        />
+        <KpiCard
+          large={tvWallMode}
+          title="بوابات القرار المفتوحة"
+          value={`${openDecisionGates} / ${decisionGates.length}`}
+          subtext="بيد الوزارة وكدانة وعلم"
+          trendTag="انقر لعرض البوابات ←"
+          icon={<ShieldAlert className="w-6 h-6" />}
+          accent={openDecisionGates > 0 ? 'rose' : 'emerald'}
+          onClick={() => setDrilldown('gates')}
+        />
+        <KpiCard
+          large={tvWallMode}
+          title="بلاغات العمليات SLA"
+          value={openTickets.length}
+          subtext={p1Tickets.length > 0 ? `${p1Tickets.length} بلاغ حرج P1` : 'لا بلاغات P1'}
+          trendTag="انقر لعرض البلاغات ←"
+          icon={<AlertTriangle className="w-6 h-6" />}
+          accent={p1Tickets.length > 0 ? 'rose' : 'slate'}
+          onClick={() => setDrilldown('tickets')}
+        />
+      </div>
+
+      {/* Collapsible Block 1: Big Radial Gauges + Scope Donut (Readable from Across the Room!) */}
+      <CollapsibleCard
+        title="عدادات الجاهزية الحية وتوزيع النطاق (Executive Radial Gauges)"
+        subtitle="تصميم بصري عالي التباين لاجتماعات القيادة — اضغط على أي عداد للتفاصيل أو اضغط ⛶ للتكبير ملء الشاشة"
+        badge="LIVE GAUGES"
+        icon={<Gauge className="w-5 h-5" />}
+      >
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-center">
+          <div className="xl:col-span-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <RadialGauge
+              percent={surveyPct}
+              bigValue={totalSurveyed.toLocaleString('en-US')}
+              color="#10b981"
+              label="المسح والترميز الميداني"
+              sublabel={`من أصل ${totalPoints.toLocaleString('en-US')} نقطة`}
+              onClick={() => setDrilldown('scope')}
+            />
+            <RadialGauge
+              percent={demoPct}
+              bigValue={`${demosDone}/${demoPoints.length}`}
+              color="#f59e0b"
+              label="إنجاز الديموهات الخمسة"
+              sublabel="منى وعرفات"
+              onClick={() => setDrilldown('demos')}
+            />
+            <RadialGauge
+              percent={gatesPct}
+              bigValue={`${closedGates}/${decisionGates.length}`}
+              color="#0ea5e9"
+              label="حسم بوابات القرار"
+              sublabel="المعالم الحاكمة"
+              onClick={() => setDrilldown('gates')}
+            />
+            <RadialGauge
+              percent={99.9}
+              bigValue="99.9%"
+              color="#8b5cf6"
+              label="دقة قراءة بطاقة نُسُك"
+              sublabel="نتيجة تجارب الوزارة"
+              onClick={() => onNavigate('operations')}
+            />
+          </div>
+
+          <div className="xl:col-span-4 bg-slate-50/70 dark:bg-slate-800/40 rounded-2xl p-4 border border-slate-200/70 dark:border-slate-800">
+            <div className="text-xs font-bold text-slate-900 dark:text-white mb-2 text-center">
+              توزيع النقاط حسب طبيعة الموقع ({totalPoints.toLocaleString('en-US')} نقطة)
+            </div>
+            <div className="h-44" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={categoryPieData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={42}
+                    outerRadius={68}
+                    paddingAngle={3}
+                  >
+                    {categoryPieData.map((entry, idx) => (
+                      <Cell key={idx} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip contentStyle={{ borderRadius: '12px', fontSize: '12px' }} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-[11px] mt-1">
+              {categoryPieData.map((c) => (
+                <div key={c.name} className="flex items-center gap-1.5 truncate">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
+                  <span className="truncate text-slate-600 dark:text-slate-300">{c.name}:</span>
+                  <strong className="font-mono">{c.value}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </CollapsibleCard>
+
+      {/* Collapsible Block 2: 4 Executive Decisions Unlocking Execution */}
+      <CollapsibleCard
+        title="القرارات الحاكمة التي تفتح مسار التنفيذ"
+        subtitle="يمكنك طي أو فتح هذا القسم أو تكبيره للاجتماعات، وتعديل أو إضافة أي قرار مباشرة"
+        badge={`${approvedDecisions}/${state.executiveDecisions.length} معتمد`}
+        icon={<ShieldAlert className="w-5 h-5" />}
+        headerActions={
+          <button
+            onClick={() => setAddingDecision(true)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+          >
+            <Plus className="w-3.5 h-3.5" /> قرار جديد
+          </button>
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          {state.executiveDecisions.map((dec, idx) => {
             const nextStatus: Record<typeof dec.status, 'approved' | 'pending' | 'critical'> = {
               critical: 'pending',
               pending: 'approved',
@@ -241,180 +550,339 @@ export const ExecutiveDashboard: React.FC<Props> = ({
             return (
               <div
                 key={dec.id}
-                className={`rounded-xl p-4 border transition ${
+                className={`rounded-2xl p-4 border-2 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md flex flex-col justify-between ${
                   dec.status === 'approved'
-                    ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900'
+                    ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-300 dark:border-emerald-800'
                     : dec.status === 'critical'
-                    ? 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900'
-                    : 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900'
+                    ? 'bg-rose-50/70 dark:bg-rose-950/25 border-rose-300 dark:border-rose-800'
+                    : 'bg-amber-50/60 dark:bg-amber-950/25 border-amber-300 dark:border-amber-800'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span className="w-6 h-6 rounded-lg bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold flex items-center justify-center">
-                    {dec.id}
-                  </span>
-                  <button
-                    onClick={() => onUpdateDecisionStatus(dec.id, nextStatus[dec.status])}
-                    title="انقر لتغيير حالة القرار"
-                    className="cursor-pointer hover:opacity-80"
-                  >
-                    <StatusBadge status={dec.status} />
-                  </button>
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <span className="w-7 h-7 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-black flex items-center justify-center">
+                      {idx + 1}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() =>
+                          onMutate((s) => ({
+                            ...s,
+                            executiveDecisions: s.executiveDecisions.map((d) =>
+                              d.id === dec.id ? { ...d, status: nextStatus[dec.status] } : d
+                            ),
+                          }))
+                        }
+                        className="cursor-pointer hover:opacity-80"
+                        title="انقر لتبديل الحالة فورًا"
+                      >
+                        <StatusBadge status={dec.status} />
+                      </button>
+                      <button
+                        onClick={() => setEditingDecision(dec)}
+                        className="no-print p-1 rounded hover:bg-black/5 dark:hover:bg-white/10 text-slate-500"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (window.confirm(`حذف القرار "${dec.title}"؟`)) {
+                            onMutate((s) => ({
+                              ...s,
+                              executiveDecisions: s.executiveDecisions.filter((d) => d.id !== dec.id),
+                            }));
+                          }
+                        }}
+                        className="no-print p-1 rounded hover:bg-rose-100 text-rose-500"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">{dec.title}</h4>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">{dec.description}</p>
                 </div>
-                <h4 className="font-bold text-sm text-slate-900 dark:text-white">{dec.title}</h4>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">{dec.description}</p>
-                <div className="mt-3 pt-2.5 border-t border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                  <span>{dec.owner}</span>
-                  <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{dec.deadline}</span>
+                <div className="mt-3.5 pt-2.5 border-t border-slate-200/70 dark:border-slate-700/60 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="font-semibold">{dec.owner}</span>
+                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200">{dec.deadline}</span>
                 </div>
               </div>
             );
           })}
         </div>
-      </div>
+      </CollapsibleCard>
 
-      {/* Charts Row: S-Curve + 11 Zones Progress */}
+      {/* Collapsible Block 3: Interactive Charts (S-Curve + Filterable Multi-Site Breakdown) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* S-Curve */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm">
-          <div className="mb-4">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              منحنى الإنجاز التراكمي (Baseline S-Curve)
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              خطة تركيب {totalPoints.toLocaleString('en-US')} نقطة (15 ديسمبر 2026 – 31 مارس 2027) مع احتساب فاقد 17 يومًا لرمضان والعيد
-            </p>
-          </div>
+        <CollapsibleCard
+          title="منحنى الإنجاز التراكمي (Baseline S-Curve)"
+          subtitle="المخطط مقابل الفعلي وجاهزية المواقع (15 ديسمبر – 14 أبريل)"
+          icon={<TrendingUp className="w-5 h-5" />}
+        >
           <div className="h-72" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={sCurveData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="plannedGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#059669" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#059669" stopOpacity={0.02} />
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.38} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" opacity={0.5} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.25} />
                 <XAxis dataKey="label" tick={{ fontSize: 10 }} />
                 <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: '12px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '12px',
-                  }}
-                />
+                <Tooltip contentStyle={{ borderRadius: '12px', border: '1px solid #10b981', fontSize: '12px' }} />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Area
-                  type="monotone"
-                  dataKey="planned"
-                  name="المخطط التراكمي (Baseline)"
-                  stroke="#059669"
-                  strokeWidth={2.5}
-                  fill="url(#plannedGrad)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="readiness"
-                  name="مواقع جاهزة للتركيب"
-                  stroke="#c89b3c"
-                  strokeWidth={2}
-                  fill="none"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="actual"
-                  name="المنجز الفعلي"
-                  stroke="#0284c7"
-                  strokeWidth={3}
-                  fill="none"
-                />
+                <Area type="monotone" dataKey="planned" name="المخطط التراكمي (Baseline)" stroke="#10b981" strokeWidth={3} fill="url(#plannedGrad)" />
+                <Area type="monotone" dataKey="readiness" name="مواقع جاهزة للتركيب" stroke="#f59e0b" strokeWidth={2.5} fill="none" />
+                <Area type="monotone" dataKey="actual" name="المنجز الفعلي" stroke="#0ea5e9" strokeWidth={3.5} fill="none" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </CollapsibleCard>
 
-        {/* 11 Zones Breakdown */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                توزيع النقاط والجاهزية عبر المواقع الـ 11
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                مقارنة المرصود بالإحداثيات مقابل الجاهز ميدانيًا والمركّب
-              </p>
-            </div>
-            <button
-              onClick={() => onNavigate('field')}
-              className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+        <CollapsibleCard
+          title="توزيع وجاهزية المواقع الميدانية"
+          subtitle="فلتر تفاعلي سريع حسب فئة المواقع"
+          icon={<LayoutGrid className="w-5 h-5" />}
+          headerActions={
+            <select
+              value={zoneCategoryFilter}
+              onChange={(e) => setZoneCategoryFilter(e.target.value as typeof zoneCategoryFilter)}
+              className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
             >
-              إدارة المواقع ←
-            </button>
-          </div>
+              <option value="all">كل الفئات ({state.zones.length})</option>
+              <option value="camps">المخيمات فقط</option>
+              <option value="corridors">الممرات الشمسية</option>
+              <option value="permanent">المواقع الدائمة</option>
+              <option value="cameras">كاميرات الوزارة</option>
+            </select>
+          }
+        >
           <div className="h-72" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={zoneChartData} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" opacity={0.5} />
-                <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} angle={-22} textAnchor="end" height={50} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#94a3b8" opacity={0.25} />
+                <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} angle={-20} textAnchor="end" height={50} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip contentStyle={{ borderRadius: '12px', fontSize: '12px' }} />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="مرصود" stackId="a" fill="#10b981" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="مرصود" stackId="a" fill="#10b981" />
                 <Bar dataKey="متبقي_مسح" stackId="a" fill="#cbd5e1" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="جاهز_ميدانياً" fill="#f59e0b" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </CollapsibleCard>
       </div>
 
-      {/* 3 Data Pipelines Health + Procurement Snapshot */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {state.pipelines.map((pipe) => (
-          <div
-            key={pipe.id}
-            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between"
-          >
-            <div>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
-                    <Cpu className="w-4 h-4" />
+      {/* Collapsible Block 4: 3 Data Pipelines */}
+      <CollapsibleCard
+        title="حالة مسارات البيانات والربط مع منصات الوزارة الثلاث"
+        subtitle="فصل مسار قارئات نُسُك وحساسات البيئة عن مسار قبول فيديو الوزارة"
+        badge="3 مسارات حية"
+        icon={<Activity className="w-5 h-5" />}
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          {state.pipelines.map((pipe) => (
+            <div
+              key={pipe.id}
+              className="bg-slate-50/70 dark:bg-slate-800/40 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 flex flex-col justify-between hover:border-emerald-500/40 transition"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
+                      <Cpu className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-sm text-slate-900 dark:text-white">{pipe.name}</h4>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{pipe.owner}</p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-900 dark:text-white">{pipe.name}</h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{pipe.owner}</p>
+                  <StatusBadge status={pipe.status} />
+                </div>
+
+                <div className="mt-3 space-y-1.5">
+                  {pipe.steps.map((st, idx) => (
+                    <div key={idx} className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                      <span className="w-5 h-5 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span>{st}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-slate-200/70 dark:border-slate-700/60">
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="text-slate-500">جاهزية المسار</span>
+                  <span className="font-bold font-mono text-emerald-700 dark:text-emerald-400">{pipe.uptimePct}%</span>
+                </div>
+                <ProgressBar value={pipe.uptimePct} />
+                <p className="mt-2 text-[11px] text-amber-800 dark:text-amber-300 bg-amber-100/70 dark:bg-amber-950/40 px-2.5 py-1.5 rounded-lg">
+                  <strong>المطلوب إغلاقه:</strong> {pipe.openBlocker}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </CollapsibleCard>
+
+      {/* Slide-Over Drilldown Drawer for Clicked KPIs */}
+      <DrilldownDrawer
+        open={Boolean(drilldown)}
+        onClose={() => setDrilldown(null)}
+        title={
+          drilldown === 'scope'
+            ? 'تفصيل نطاق العمل والرصد عبر المواقع'
+            : drilldown === 'demos'
+            ? 'تفصيل الديموهات الميدانية الخمسة'
+            : drilldown === 'installed'
+            ? 'موقف الجاهزية والتركيب والاعتماد'
+            : drilldown === 'teams'
+            ? 'توزيع الفرق الميدانية والفنيين'
+            : drilldown === 'gates'
+            ? 'بوابات القرار الحاكمة مع الوزارة والشركاء'
+            : 'البلاغات التشغيلية المفتوحة (SLA)'
+        }
+        subtitle="بيانات حية قابلة للانتقال المباشر للتعديل"
+      >
+        <div className="space-y-3 text-xs">
+          {(drilldown === 'scope' || drilldown === 'installed' || drilldown === 'teams') &&
+            state.zones.map((z) => (
+              <div key={z.id} className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/50">
+                <div className="flex items-center justify-between font-bold text-sm text-slate-900 dark:text-white mb-1">
+                  <span>{z.name}</span>
+                  <span className="font-mono text-emerald-600">
+                    {drilldown === 'teams'
+                      ? `${z.teams} فرق (${z.totalTechs} فني)`
+                      : drilldown === 'installed'
+                      ? `مركّب ${z.installedPoints} · جاهز ${z.siteReadyPoints}`
+                      : `${z.surveyedPoints} / ${z.totalPoints} مرصود`}
+                  </span>
+                </div>
+                <ProgressBar
+                  value={
+                    drilldown === 'installed'
+                      ? (z.installedPoints / Math.max(1, z.totalPoints)) * 100
+                      : (z.surveyedPoints / Math.max(1, z.totalPoints)) * 100
+                  }
+                />
+                <div className="text-[11px] text-slate-500 mt-1.5">{z.constraint}</div>
+              </div>
+            ))}
+
+          {drilldown === 'demos' &&
+            demoPoints.map((d) => (
+              <div key={d.id} className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{d.code}</div>
+                  <div className="font-bold text-slate-900 dark:text-white mt-0.5">{d.name}</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">{d.notes}</div>
+                </div>
+                <StatusBadge status={d.stage === 'accepted' ? 'done' : 'at_risk'} />
+              </div>
+            ))}
+
+          {drilldown === 'gates' &&
+            decisionGates.map((m) => (
+              <div key={m.id} className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold text-slate-900 dark:text-white">{m.title}</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {m.authority} · الموعد: <span className="font-mono font-semibold">{m.date}</span>
                   </div>
                 </div>
-                <StatusBadge status={pipe.status} />
+                <StatusBadge status={m.status} />
               </div>
+            ))}
 
-              <div className="mt-3 space-y-1.5">
-                {pipe.steps.map((st, idx) => (
-                  <div key={idx} className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
-                    <span className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-bold flex items-center justify-center shrink-0">
-                      {idx + 1}
-                    </span>
-                    <span>{st}</span>
-                  </div>
-                ))}
+          {drilldown === 'tickets' &&
+            openTickets.map((t) => (
+              <div key={t.id} className="p-3.5 rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50/40 dark:bg-rose-950/20">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono font-bold text-rose-600">[{t.severity}] {t.id}</span>
+                  <StatusBadge status={t.status} />
+                </div>
+                <div className="font-bold text-slate-900 dark:text-white mt-1">{t.title}</div>
+                <div className="text-[11px] text-slate-500 mt-1">المسؤول: {t.assignedTo} · النقطة: {t.pointCode}</div>
               </div>
-            </div>
+            ))}
 
-            <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800">
-              <div className="flex items-center justify-between text-xs mb-1">
-                <span className="text-slate-500 dark:text-slate-400">جاهزية المسار</span>
-                <span className="font-bold text-emerald-700 dark:text-emerald-400">{pipe.uptimePct}%</span>
-              </div>
-              <ProgressBar value={pipe.uptimePct} />
-              <p className="mt-2 text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2.5 py-1.5 rounded-lg">
-                <strong>المطلوب إغلاقه:</strong> {pipe.openBlocker}
-              </p>
-            </div>
-          </div>
-        ))}
-      </div>
+          <button
+            onClick={() => {
+              const target: NavTab =
+                drilldown === 'gates'
+                  ? 'schedule'
+                  : drilldown === 'tickets'
+                  ? 'operations'
+                  : 'field';
+              setDrilldown(null);
+              onNavigate(target);
+            }}
+            className="w-full py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center justify-center gap-2 mt-4"
+          >
+            <Eye className="w-4 h-4" />
+            الانتقال للوحدة المختصة للتعديل الكامل
+          </button>
+        </div>
+      </DrilldownDrawer>
+
+      {/* Modals */}
+      <RecordEditorModal
+        open={addingDecision || Boolean(editingDecision)}
+        title={editingDecision ? 'تعديل القرار الحاكم' : 'إضافة قرار حاكم جديد'}
+        fields={DECISION_FIELDS}
+        initialValues={
+          editingDecision
+            ? { ...editingDecision }
+            : { title: '', owner: 'وزارة الحج والعمرة', deadline: '2026-11-15', status: 'critical', description: '' }
+        }
+        onClose={() => {
+          setAddingDecision(false);
+          setEditingDecision(null);
+        }}
+        onSave={(vals) => {
+          if (editingDecision) {
+            onMutate((s) => ({
+              ...s,
+              executiveDecisions: s.executiveDecisions.map((d) =>
+                d.id === editingDecision.id ? ({ ...d, ...vals } as ExecutiveDecision) : d
+              ),
+            }));
+          } else {
+            onMutate((s) => ({
+              ...s,
+              executiveDecisions: [
+                ...s.executiveDecisions,
+                { id: Date.now(), ...(vals as Omit<ExecutiveDecision, 'id'>) },
+              ],
+            }));
+          }
+        }}
+      />
+
+      <RecordEditorModal
+        open={editingHeader}
+        title="تعديل البيانات التعريفية للمشروع"
+        fields={HEADER_FIELDS}
+        initialValues={{
+          projectTitle: state.projectTitle,
+          season: state.season,
+          ministryFilesPrepared: state.ministryFilesPrepared,
+        }}
+        onClose={() => setEditingHeader(false)}
+        onSave={(vals) => {
+          onMutate((s) => ({
+            ...s,
+            projectTitle: String(vals.projectTitle),
+            season: String(vals.season),
+            ministryFilesPrepared: Number(vals.ministryFilesPrepared),
+          }));
+        }}
+      />
     </div>
   );
 };

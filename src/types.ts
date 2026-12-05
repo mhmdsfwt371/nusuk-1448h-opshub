@@ -335,6 +335,8 @@ export interface GitHubSyncConfig {
   branch: string;
   filePath: string;
   token: string;
+  authorName?: string;
+  lastSyncedSha?: string | null;
   lastSyncedAt: string | null;
   selfHostedApiUrl: string;
 }

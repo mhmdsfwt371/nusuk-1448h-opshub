@@ -18,11 +18,13 @@ function fromBase64Utf8(b64: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export async function pullStateFromGitHub(config: GitHubSyncConfig): Promise<ProjectState> {
+export async function pullStateFromGitHub(
+  config: GitHubSyncConfig
+): Promise<{ state: ProjectState; sha: string }> {
   if (!config.owner || !config.repo || !config.filePath) {
     throw new Error('الرجاء إدخال اسم المالك والمستودع ومسار ملف البيانات أولاً.');
   }
-  const url = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${config.filePath}?ref=${encodeURIComponent(config.branch || 'main')}`;
+  const url = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${config.filePath}?ref=${encodeURIComponent(config.branch || 'main')}&t=${Date.now()}`;
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
   };
@@ -31,21 +33,21 @@ export async function pullStateFromGitHub(config: GitHubSyncConfig): Promise<Pro
   }
   const res = await fetch(url, { headers });
   if (!res.ok) {
-    throw new Error(`فشل السحب من GitHub (رمز ${res.status}): تأكد من اسم المستودع والصلاحية.`);
+    throw new Error(`فشل السحب من GitHub (رمز ${res.status}): تأكد من اسم المستودع ووجود الملف أو صلاحية الرمز.`);
   }
   const json = await res.json();
   if (!json.content) {
     throw new Error('الملف فارغ أو غير صالح على GitHub.');
   }
   const decoded = fromBase64Utf8(json.content);
-  return JSON.parse(decoded) as ProjectState;
+  return { state: JSON.parse(decoded) as ProjectState, sha: String(json.sha || '') };
 }
 
 export async function pushStateToGitHub(
   config: GitHubSyncConfig,
   state: ProjectState,
-  commitMessage = 'تحديث بيانات مشروع قارئات نُسُك 1448هـ'
-): Promise<string> {
+  commitNote = ''
+): Promise<{ syncedAt: string; newSha: string }> {
   if (!config.owner || !config.repo || !config.filePath || !config.token) {
     throw new Error('للحفظ على GitHub يلزم إدخال المالك والمستودع ورمز الوصول الشخصي (Fine-Grained PAT).');
   }
@@ -56,16 +58,30 @@ export async function pushStateToGitHub(
     'Content-Type': 'application/json',
   };
 
-  // Get existing SHA if file already exists
   let existingSha: string | undefined;
-  const checkRes = await fetch(`${url}?ref=${encodeURIComponent(config.branch || 'main')}`, { headers });
+  const checkRes = await fetch(`${url}?ref=${encodeURIComponent(config.branch || 'main')}&t=${Date.now()}`, { headers });
   if (checkRes.ok) {
     const existing = await checkRes.json();
     existingSha = existing.sha;
+
+    // Optimistic Concurrency Guard so two managers never overwrite each other blindly
+    if (config.lastSyncedSha && existingSha && existingSha !== config.lastSyncedSha) {
+      const proceed = window.confirm(
+        'تنبيه تعارض: قام شخص آخر برفع نسخة أحدث من البيانات على GitHub منذ آخر سحب قمت به!\n\nاضغط (إلغاء / Cancel) لسحب نسخته أولاً، أو (موافق / OK) للكتابة فوقها بنسختك الحالية.'
+      );
+      if (!proceed) {
+        throw new Error('تم إيقاف الرفع بناءً على طلبك — قم بالضغط على (سحب آخر تحديث Pull) أولاً.');
+      }
+    }
   }
 
+  const author = config.authorName?.trim() || 'فريق الإدارة';
+  const message = commitNote.trim()
+    ? `[${author}] ${commitNote.trim()}`
+    : `تحديث بيانات مشروع قارئات نُسُك 1448هـ بواسطة ${author}`;
+
   const body = {
-    message: commitMessage,
+    message,
     content: toBase64Utf8(JSON.stringify(state, null, 2)),
     branch: config.branch || 'main',
     ...(existingSha ? { sha: existingSha } : {}),
@@ -82,7 +98,9 @@ export async function pushStateToGitHub(
     throw new Error(`تعذر الحفظ على GitHub (${putRes.status}): ${errText.slice(0, 140)}`);
   }
 
-  return new Date().toISOString();
+  const savedJson = await putRes.json();
+  const newSha = String(savedJson?.content?.sha || '');
+  return { syncedAt: new Date().toISOString(), newSha };
 }
 
 export async function pullStateFromSelfHosted(apiUrl: string): Promise<ProjectState> {

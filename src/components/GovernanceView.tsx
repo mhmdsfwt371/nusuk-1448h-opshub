@@ -4,45 +4,127 @@ import {
   Building2,
   CheckCircle2,
   ClipboardList,
+  Edit3,
   Plus,
   Server,
   ShieldAlert,
+  Trash2,
   Users,
 } from 'lucide-react';
 import {
-  ActionItem,
   AssumptionItem,
-  HostingChecklistItem,
+  MinistrySupportItem,
   ProjectState,
   RiskItem,
+  StaffingItem,
+  TeamLead,
 } from '../types';
-import { SectionHeader, StatusBadge } from './ui';
+import { CollapsibleCard, SectionHeader, StatusBadge } from './ui';
+import { EditorField, RecordEditorModal } from './RecordEditorModal';
 
 interface Props {
   state: ProjectState;
-  onUpdateRisk: (id: number, patch: Partial<RiskItem>) => void;
-  onUpdateAssumption: (id: number, patch: Partial<AssumptionItem>) => void;
-  onToggleSupport: (id: string) => void;
-  onToggleAction: (id: string) => void;
-  onAddAction: (item: ActionItem) => void;
-  onSetHosting: (sel: 'undecided' | 'afaaqy' | 'elm') => void;
-  onUpdateHostingCheck: (id: string, patch: Partial<HostingChecklistItem>) => void;
+  onMutate: (updater: (prev: ProjectState) => ProjectState) => void;
 }
 
-export const GovernanceView: React.FC<Props> = ({
-  state,
-  onUpdateRisk,
-  onUpdateAssumption,
-  onToggleSupport,
-  onToggleAction,
-  onAddAction,
-  onSetHosting,
-  onUpdateHostingCheck,
-}) => {
+const LEAD_FIELDS: EditorField[] = [
+  { key: 'name', label: 'الاسم الكامل', type: 'text', required: true },
+  { key: 'contactTag', label: 'التصنيف القيادي', type: 'text', required: true },
+  { key: 'role', label: 'الدور والمسؤولية (عربي)', type: 'text', required: true, colSpan: 2 },
+  { key: 'scope', label: 'نطاق العمل التفصيلي', type: 'textarea', required: true },
+];
+
+const STAFF_FIELDS: EditorField[] = [
+  {
+    key: 'group',
+    label: 'الإدارة / المجموعة',
+    type: 'select',
+    options: [
+      { value: 'إدارة المشروع', label: 'إدارة المشروع' },
+      { value: 'البنية التحتية', label: 'البنية التحتية' },
+      { value: 'البث وإنترنت الأشياء', label: 'البث وإنترنت الأشياء' },
+      { value: 'التشغيل الميداني', label: 'التشغيل الميداني' },
+      { value: 'مركز المراقبة (NOC)', label: 'مركز المراقبة (NOC)' },
+      { value: 'المستودع والتهيئة', label: 'المستودع والتهيئة' },
+    ],
+  },
+  { key: 'role', label: 'المسمى الوظيفي', type: 'text', required: true },
+  { key: 'count', label: 'العدد المطلوب', type: 'number', required: true },
+  { key: 'note', label: 'ملاحظات الورديات / المهام', type: 'text' },
+];
+
+const RISK_FIELDS: EditorField[] = [
+  { key: 'title', label: 'عنوان الخطر الحرج', type: 'text', required: true, colSpan: 2 },
+  { key: 'enabler', label: 'الجهة الممكّنة للمعالجة', type: 'text', required: true },
+  {
+    key: 'status',
+    label: 'حالة الخطر',
+    type: 'select',
+    options: [
+      { value: 'escalated', label: 'مصعّد للقيادة' },
+      { value: 'open', label: 'مفتوح' },
+      { value: 'mitigating', label: 'قيد المعالجة' },
+      { value: 'closed', label: 'مُغلق' },
+    ],
+  },
+  { key: 'likelihood', label: 'الاحتمالية (1 إلى 5)', type: 'number', required: true },
+  { key: 'severity', label: 'الأثر / الشدة (1 إلى 5)', type: 'number', required: true },
+  { key: 'impact', label: 'الأثر على المسار الحرج', type: 'textarea', required: true },
+  { key: 'mitigation', label: 'خطة المعالجة المعتمدة', type: 'textarea', required: true },
+  { key: 'linkedNote', label: 'ملاحظة ترابط مع قرارات أخرى', type: 'text', colSpan: 2 },
+];
+
+const ASSUMPTION_FIELDS: EditorField[] = [
+  { key: 'statement', label: 'نص الافتراض التخطيطي', type: 'text', required: true, colSpan: 2 },
+  { key: 'basis', label: 'الأساس المرجعي', type: 'text', required: true },
+  { key: 'authority', label: 'الجهة التي تثبته', type: 'text', required: true },
+  { key: 'confirmBy', label: 'موعد التثبيت المستهدف', type: 'date', required: true },
+  {
+    key: 'status',
+    label: 'الحالة',
+    type: 'select',
+    options: [
+      { value: 'confirmed', label: 'مثبّت' },
+      { value: 'pending', label: 'بانتظار التثبيت' },
+      { value: 'at_risk', label: 'في خطر / متأخر' },
+    ],
+  },
+];
+
+const SUPPORT_FIELDS: EditorField[] = [
+  { key: 'title', label: 'بند الدعم المطلوب من الوزارة / الشركاء', type: 'text', required: true, colSpan: 2 },
+  { key: 'authority', label: 'الجهة المعنية', type: 'text', required: true },
+  {
+    key: 'tier',
+    label: 'درجة الاستعجال',
+    type: 'select',
+    options: [
+      { value: 'immediate', label: 'فوري (أغسطس – سبتمبر)' },
+      { value: 'near', label: 'قريب (سبتمبر – أكتوبر)' },
+      { value: 'critical', label: 'حاسم (أكتوبر – ديسمبر)' },
+    ],
+  },
+];
+
+export const GovernanceView: React.FC<Props> = ({ state, onMutate }) => {
   const [subTab, setSubTab] = useState<'team' | 'risks' | 'support' | 'hosting'>('team');
   const [newTask, setNewTask] = useState('');
   const [newOwner, setNewOwner] = useState('أفاقي');
   const [newDay, setNewDay] = useState('هذا الأسبوع');
+
+  const [editLead, setEditLead] = useState<TeamLead | null>(null);
+  const [addLead, setAddLead] = useState(false);
+
+  const [addStaff, setAddStaff] = useState(false);
+  const [editStaffIdx, setEditStaffIdx] = useState<number | null>(null);
+
+  const [editRisk, setEditRisk] = useState<RiskItem | null>(null);
+  const [addRisk, setAddRisk] = useState(false);
+
+  const [editAssum, setEditAssum] = useState<AssumptionItem | null>(null);
+  const [addAssum, setAddAssum] = useState(false);
+
+  const [addSupport, setAddSupport] = useState(false);
 
   const riskStatusCycle: RiskItem['status'][] = ['open', 'mitigating', 'escalated', 'closed'];
   const assumCycle: AssumptionItem['status'][] = ['pending', 'confirmed', 'at_risk'];
@@ -52,13 +134,19 @@ export const GovernanceView: React.FC<Props> = ({
   const handleAddAction = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTask.trim()) return;
-    onAddAction({
-      id: `act-${Date.now()}`,
-      dayLabel: newDay.trim() || 'مهمة جديدة',
-      task: newTask.trim(),
-      owner: newOwner.trim() || 'أفاقي',
-      done: false,
-    });
+    onMutate((s) => ({
+      ...s,
+      actionItems: [
+        {
+          id: `act-${Date.now()}`,
+          dayLabel: newDay.trim() || 'مهمة جديدة',
+          task: newTask.trim(),
+          owner: newOwner.trim() || 'أفاقي',
+          done: false,
+        },
+        ...s.actionItems,
+      ],
+    }));
     setNewTask('');
   };
 
@@ -66,14 +154,13 @@ export const GovernanceView: React.FC<Props> = ({
     <div className="space-y-6">
       <SectionHeader
         title="الحوكمة، الفريق، المخاطر الحرجة، ونقاط دعم الوزارة"
-        subtitle="الهيكل التنظيمي للقيادة والفرق المركزية والميدانية، سجل المخاطر الـ 7 والافتراضات الـ 9، وطلبات الدعم والاستضافة"
+        subtitle="إدارة كاملة (إضافة / تعديل / حذف / طي وتكبير) لفريق القيادة، التوظيف، المخاطر، الافتراضات، وقرارات الوزارة"
       />
 
-      {/* Sub-tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
         {[
           { id: 'team', label: `الفريق والمسؤوليات (${totalStaff} فردًا)`, icon: Users },
-          { id: 'risks', label: `المخاطر الحرجة (${state.risks.length}) والافتراضات (${state.assumptions.length})`, icon: ShieldAlert },
+          { id: 'risks', label: `المخاطر (${state.risks.length}) والافتراضات (${state.assumptions.length})`, icon: ShieldAlert },
           { id: 'support', label: `نقاط دعم الوزارة (${state.ministrySupport.filter((s) => !s.done).length} مفتوحة) والمهام`, icon: ClipboardList },
           { id: 'hosting', label: 'مسار الاستضافة (أفاقي أم علم)', icon: Server },
         ].map((t) => {
@@ -95,39 +182,79 @@ export const GovernanceView: React.FC<Props> = ({
         })}
       </div>
 
-      {/* Sub-tab 1: Leadership & Staffing */}
+      {/* Sub-tab 1: Team & Staffing */}
       {subTab === 'team' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            {state.teamLeads.map((lead) => (
-              <div
-                key={lead.id}
-                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between"
+          <CollapsibleCard
+            title="قيادات المشروع ونقاط الاتصال الرئيسية"
+            badge={`${state.teamLeads.length} قادة`}
+            icon={<Users className="w-5 h-5" />}
+            headerActions={
+              <button
+                onClick={() => setAddLead(true)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-semibold"
               >
-                <div>
-                  <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold mb-2">
-                    {lead.contactTag}
-                  </span>
-                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">{lead.name}</h4>
-                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">{lead.role}</p>
+                <Plus className="w-3.5 h-3.5" /> إضافة مسؤول
+              </button>
+            }
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+              {state.teamLeads.map((lead) => (
+                <div
+                  key={lead.id}
+                  className="bg-slate-50/70 dark:bg-slate-800/50 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-1 mb-2">
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold">
+                        {lead.contactTag}
+                      </span>
+                      <div className="flex items-center gap-0.5">
+                        <button onClick={() => setEditLead(lead)} className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+                          <Edit3 className="w-3 h-3" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (window.confirm(`حذف "${lead.name}"؟`)) {
+                              onMutate((s) => ({ ...s, teamLeads: s.teamLeads.filter((x) => x.id !== lead.id) }));
+                            }
+                          }}
+                          className="p-1 rounded hover:bg-rose-100 text-rose-500"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                    <h4 className="font-bold text-sm text-slate-900 dark:text-white">{lead.name}</h4>
+                    <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mt-0.5">{lead.role}</p>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-3 pt-2 border-t border-slate-200/70 dark:border-slate-700">
+                    {lead.scope}
+                  </p>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                  {lead.scope}
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </CollapsibleCard>
 
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <Building2 className="w-5 h-5 text-emerald-600" />
-              خطة التوظيف والفرق المركزية والإشرافية والميدانية (إجمالي {totalStaff} كادرًا)
-            </h3>
+          <CollapsibleCard
+            title={`خطة التوظيف والفرق المركزية والميدانية (إجمالي ${totalStaff} كادرًا)`}
+            icon={<Building2 className="w-5 h-5" />}
+            headerActions={
+              <button
+                onClick={() => setAddStaff(true)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5" /> إضافة بند وظيفي
+              </button>
+            }
+          >
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 text-xs">
               {['إدارة المشروع', 'البنية التحتية', 'البث وإنترنت الأشياء', 'التشغيل الميداني', 'مركز المراقبة (NOC)', 'المستودع والتهيئة'].map(
                 (grp) => {
-                  const items = state.staffing.filter((s) => s.group === grp);
-                  const sum = items.reduce((a, b) => a + b.count, 0);
+                  const items = state.staffing
+                    .map((item, idx) => ({ item, idx }))
+                    .filter((x) => x.item.group === grp);
+                  const sum = items.reduce((a, b) => a + b.item.count, 0);
                   return (
                     <div
                       key={grp}
@@ -137,14 +264,30 @@ export const GovernanceView: React.FC<Props> = ({
                         <span>{grp}</span>
                         <span className="font-mono text-emerald-700 dark:text-emerald-400">{sum}</span>
                       </div>
-                      <div className="space-y-1.5">
-                        {items.map((it) => (
-                          <div key={it.role}>
-                            <div className="flex justify-between">
-                              <span className="text-slate-700 dark:text-slate-300">{it.role}</span>
-                              <span className="font-mono font-bold">{it.count}</span>
+                      <div className="space-y-2">
+                        {items.map(({ item, idx }) => (
+                          <div key={`${item.role}-${idx}`}>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-slate-700 dark:text-slate-300">{item.role}</span>
+                              <div className="flex items-center gap-1">
+                                <span className="font-mono font-bold">{item.count}</span>
+                                <button onClick={() => setEditStaffIdx(idx)} className="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400">
+                                  <Edit3 className="w-3 h-3" />
+                                </button>
+                                <button
+                                  onClick={() => {
+                                    onMutate((s) => ({
+                                      ...s,
+                                      staffing: s.staffing.filter((_, i) => i !== idx),
+                                    }));
+                                  }}
+                                  className="p-0.5 rounded hover:bg-rose-100 text-rose-400"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
                             </div>
-                            {it.note && <div className="text-[10px] text-slate-500 mt-0.5">{it.note}</div>}
+                            {item.note && <div className="text-[10px] text-slate-500 mt-0.5">{item.note}</div>}
                           </div>
                         ))}
                       </div>
@@ -153,11 +296,11 @@ export const GovernanceView: React.FC<Props> = ({
                 }
               )}
             </div>
-          </div>
+          </CollapsibleCard>
         </div>
       )}
 
-      {/* Sub-tab 2: 7 Critical Risks + 9 Assumptions */}
+      {/* Sub-tab 2: Risks & Assumptions */}
       {subTab === 'risks' && (
         <div className="space-y-5">
           <div className="rounded-xl bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800 p-4 text-xs text-rose-900 dark:text-rose-200 flex items-start gap-2.5">
@@ -167,120 +310,185 @@ export const GovernanceView: React.FC<Props> = ({
             </div>
           </div>
 
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm overflow-x-auto">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white mb-3">
-              سجل المخاطر الحرجة وخطط المعالجة (7 مخاطر ذات أثر مباشر على المسار الحرج)
-            </h3>
-            <table className="w-full text-right text-xs min-w-[850px]">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                  <th className="py-2 px-2">#</th>
-                  <th className="py-2 px-2">الخطر</th>
-                  <th className="py-2 px-2">الأثر على المسار الحرج</th>
-                  <th className="py-2 px-2">خطة المعالجة</th>
-                  <th className="py-2 px-2">الجهة الممكّنة</th>
-                  <th className="py-2 px-2 text-center">الشدة</th>
-                  <th className="py-2 px-2 text-center">الحالة (انقر)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {state.risks.map((r) => {
-                  const score = r.likelihood * r.severity;
-                  return (
-                    <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="py-3 px-2 font-mono font-bold">{r.id}</td>
-                      <td className="py-3 px-2 font-bold text-slate-900 dark:text-white max-w-xs">
-                        {r.title}
-                        {r.linkedNote && (
-                          <div className="text-[10px] font-normal text-rose-600 dark:text-rose-400 mt-0.5">
-                            {r.linkedNote}
+          <CollapsibleCard
+            title="سجل المخاطر الحرجة وخطط المعالجة"
+            badge={`${state.risks.length} مخاطر`}
+            icon={<ShieldAlert className="w-5 h-5" />}
+            headerActions={
+              <button
+                onClick={() => setAddRisk(true)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5" /> إضافة خطر
+              </button>
+            }
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full text-right text-xs min-w-[880px]">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                    <th className="py-2 px-2">#</th>
+                    <th className="py-2 px-2">الخطر</th>
+                    <th className="py-2 px-2">الأثر على المسار الحرج</th>
+                    <th className="py-2 px-2">خطة المعالجة</th>
+                    <th className="py-2 px-2">الجهة الممكّنة</th>
+                    <th className="py-2 px-2 text-center">الشدة</th>
+                    <th className="py-2 px-2 text-center">الحالة</th>
+                    <th className="py-2 px-2 text-center">تحكم</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                  {state.risks.map((r, idx) => {
+                    const score = r.likelihood * r.severity;
+                    return (
+                      <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="py-3 px-2 font-mono font-bold">{idx + 1}</td>
+                        <td className="py-3 px-2 font-bold text-slate-900 dark:text-white max-w-xs">
+                          {r.title}
+                          {r.linkedNote && (
+                            <div className="text-[10px] font-normal text-rose-600 dark:text-rose-400 mt-0.5">
+                              {r.linkedNote}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-slate-600 dark:text-slate-300 max-w-xs">{r.impact}</td>
+                        <td className="py-3 px-2 text-emerald-800 dark:text-emerald-300 max-w-xs">{r.mitigation}</td>
+                        <td className="py-3 px-2 font-semibold">{r.enabler}</td>
+                        <td className="py-3 px-2 text-center">
+                          <span
+                            className={`px-2 py-0.5 rounded-md font-mono font-bold ${
+                              score >= 20
+                                ? 'bg-rose-600 text-white'
+                                : score >= 12
+                                ? 'bg-amber-500 text-white'
+                                : 'bg-sky-600 text-white'
+                            }`}
+                          >
+                            {score}/25
+                          </span>
+                        </td>
+                        <td className="py-3 px-2 text-center">
+                          <button
+                            onClick={() => {
+                              const next = riskStatusCycle[(riskStatusCycle.indexOf(r.status) + 1) % riskStatusCycle.length];
+                              onMutate((s) => ({
+                                ...s,
+                                risks: s.risks.map((x) => (x.id === r.id ? { ...x, status: next } : x)),
+                              }));
+                            }}
+                          >
+                            <StatusBadge status={r.status} />
+                          </button>
+                        </td>
+                        <td className="py-3 px-2 text-center">
+                          <div className="inline-flex items-center gap-1">
+                            <button onClick={() => setEditRisk(r)} className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => {
+                                if (window.confirm(`حذف الخطر "${r.title}"؟`)) {
+                                  onMutate((s) => ({ ...s, risks: s.risks.filter((x) => x.id !== r.id) }));
+                                }
+                              }}
+                              className="p-1 rounded hover:bg-rose-100 text-rose-500"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-2 text-slate-600 dark:text-slate-300 max-w-xs">{r.impact}</td>
-                      <td className="py-3 px-2 text-emerald-800 dark:text-emerald-300 max-w-xs">{r.mitigation}</td>
-                      <td className="py-3 px-2 font-semibold">{r.enabler}</td>
-                      <td className="py-3 px-2 text-center">
-                        <span
-                          className={`px-2 py-0.5 rounded-md font-mono font-bold ${
-                            score >= 20
-                              ? 'bg-rose-600 text-white'
-                              : score >= 12
-                              ? 'bg-amber-500 text-white'
-                              : 'bg-sky-600 text-white'
-                          }`}
-                        >
-                          {score}/25
-                        </span>
-                      </td>
-                      <td className="py-3 px-2 text-center">
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </CollapsibleCard>
+
+          <CollapsibleCard
+            title="سجل الافتراضات التخطيطية (لا رقم في الخطة بلا أساس معلن)"
+            badge={`${state.assumptions.length} افتراضات`}
+            headerActions={
+              <button
+                onClick={() => setAddAssum(true)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5" /> إضافة افتراض
+              </button>
+            }
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full text-right text-xs min-w-[780px]">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                    <th className="py-2 px-2">#</th>
+                    <th className="py-2 px-2">الافتراض التخطيطي</th>
+                    <th className="py-2 px-2">الأساس</th>
+                    <th className="py-2 px-2">الجهة التي تثبته</th>
+                    <th className="py-2 px-2">موعد التثبيت</th>
+                    <th className="py-2 px-2 text-center">الحالة</th>
+                    <th className="py-2 px-2 text-center">تحكم</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                  {state.assumptions.map((a, idx) => (
+                    <tr key={a.id}>
+                      <td className="py-2.5 px-2 font-mono font-bold">{idx + 1}</td>
+                      <td className="py-2.5 px-2 font-bold text-slate-900 dark:text-white">{a.statement}</td>
+                      <td className="py-2.5 px-2 text-slate-600 dark:text-slate-300">{a.basis}</td>
+                      <td className="py-2.5 px-2 font-semibold">{a.authority}</td>
+                      <td className="py-2.5 px-2 font-mono">{a.confirmBy}</td>
+                      <td className="py-2.5 px-2 text-center">
                         <button
                           onClick={() => {
-                            const next = riskStatusCycle[(riskStatusCycle.indexOf(r.status) + 1) % riskStatusCycle.length];
-                            onUpdateRisk(r.id, { status: next });
+                            const next = assumCycle[(assumCycle.indexOf(a.status) + 1) % assumCycle.length];
+                            onMutate((s) => ({
+                              ...s,
+                              assumptions: s.assumptions.map((x) => (x.id === a.id ? { ...x, status: next } : x)),
+                            }));
                           }}
-                          className="cursor-pointer"
                         >
-                          <StatusBadge status={r.status} />
+                          <StatusBadge status={a.status} />
                         </button>
                       </td>
+                      <td className="py-2.5 px-2 text-center">
+                        <div className="inline-flex items-center gap-1">
+                          <button onClick={() => setEditAssum(a)} className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700">
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (window.confirm('حذف هذا الافتراض؟')) {
+                                onMutate((s) => ({ ...s, assumptions: s.assumptions.filter((x) => x.id !== a.id) }));
+                              }
+                            }}
+                            className="p-1 rounded hover:bg-rose-100 text-rose-500"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* 9 Assumptions Register */}
-          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm overflow-x-auto">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1">
-              سجل الافتراضات التخطيطية الـ 9 (لا رقم في الخطة بلا أساس معلن)
-            </h3>
-            <p className="text-xs text-slate-500 mb-3">
-              بيان الصلاحية: يجب تثبيت كل افتراض من الجهة المختصة قبل الموعد المحدد، وفي حال تغيّره يُحدّث الجدول الزمني المرتبط به.
-            </p>
-            <table className="w-full text-right text-xs min-w-[760px]">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
-                  <th className="py-2 px-2">#</th>
-                  <th className="py-2 px-2">الافتراض التخطيطي</th>
-                  <th className="py-2 px-2">الأساس</th>
-                  <th className="py-2 px-2">الجهة التي تثبته</th>
-                  <th className="py-2 px-2">موعد التثبيت</th>
-                  <th className="py-2 px-2 text-center">الحالة</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {state.assumptions.map((a) => (
-                  <tr key={a.id}>
-                    <td className="py-2.5 px-2 font-mono font-bold">{a.id}</td>
-                    <td className="py-2.5 px-2 font-bold text-slate-900 dark:text-white">{a.statement}</td>
-                    <td className="py-2.5 px-2 text-slate-600 dark:text-slate-300">{a.basis}</td>
-                    <td className="py-2.5 px-2 font-semibold">{a.authority}</td>
-                    <td className="py-2.5 px-2 font-mono">{a.confirmBy}</td>
-                    <td className="py-2.5 px-2 text-center">
-                      <button
-                        onClick={() => {
-                          const next = assumCycle[(assumCycle.indexOf(a.status) + 1) % assumCycle.length];
-                          onUpdateAssumption(a.id, { status: next });
-                        }}
-                        className="cursor-pointer"
-                      >
-                        <StatusBadge status={a.status} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CollapsibleCard>
         </div>
       )}
 
-      {/* Sub-tab 3: Ministry Support Requests + Weekly Actions */}
+      {/* Sub-tab 3: Ministry Support & Actions */}
       {subTab === 'support' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
           <div className="xl:col-span-7 space-y-4">
+            <div className="flex justify-end">
+              <button
+                onClick={() => setAddSupport(true)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5" /> إضافة نقطة دعم وزاري
+              </button>
+            </div>
             {(['immediate', 'near', 'critical'] as const).map((tier) => {
               const list = state.ministrySupport.filter((s) => s.tier === tier);
               const header =
@@ -289,137 +497,158 @@ export const GovernanceView: React.FC<Props> = ({
                   : tier === 'near'
                   ? 'دعم قريب (سبتمبر – أكتوبر)'
                   : 'دعم حاسم (أكتوبر – ديسمبر — يفتح المسار الحرج)';
-              const badgeColor =
-                tier === 'critical'
-                  ? 'text-rose-700 dark:text-rose-400'
-                  : tier === 'near'
-                  ? 'text-amber-700 dark:text-amber-400'
-                  : 'text-emerald-700 dark:text-emerald-400';
 
               return (
-                <div
-                  key={tier}
-                  className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm"
-                >
-                  <h4 className={`font-bold text-sm mb-3 ${badgeColor}`}>{header}</h4>
+                <CollapsibleCard key={tier} title={header} badge={`${list.filter((x) => x.done).length}/${list.length}`}>
                   <div className="space-y-2 text-xs">
                     {list.map((item) => (
-                      <label
+                      <div
                         key={item.id}
-                        className={`flex items-start justify-between gap-3 p-2.5 rounded-xl border cursor-pointer transition ${
+                        className={`flex items-start justify-between gap-3 p-2.5 rounded-xl border transition ${
                           item.done
-                            ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900 line-through opacity-75'
+                            ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900 opacity-75'
                             : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800'
                         }`}
                       >
-                        <div className="flex items-start gap-2.5">
+                        <label className="flex items-start gap-2.5 cursor-pointer flex-1">
                           <input
                             type="checkbox"
                             checked={item.done}
-                            onChange={() => onToggleSupport(item.id)}
+                            onChange={() =>
+                              onMutate((s) => ({
+                                ...s,
+                                ministrySupport: s.ministrySupport.map((m) =>
+                                  m.id === item.id ? { ...m, done: !m.done } : m
+                                ),
+                              }))
+                            }
                             className="mt-0.5 w-4 h-4 accent-emerald-600"
                           />
-                          <span className="font-semibold text-slate-900 dark:text-white">{item.title}</span>
+                          <span className={`font-semibold text-slate-900 dark:text-white ${item.done ? 'line-through' : ''}`}>
+                            {item.title}
+                          </span>
+                        </label>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-[11px] text-slate-500">{item.authority}</span>
+                          <button
+                            onClick={() =>
+                              onMutate((s) => ({
+                                ...s,
+                                ministrySupport: s.ministrySupport.filter((m) => m.id !== item.id),
+                              }))
+                            }
+                            className="p-1 text-rose-400 hover:text-rose-600"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
-                        <span className="text-[11px] text-slate-500 whitespace-nowrap">{item.authority}</span>
-                      </label>
+                      </div>
                     ))}
                   </div>
-                </div>
+                </CollapsibleCard>
               );
             })}
           </div>
 
-          {/* Weekly Action Tracker */}
-          <div className="xl:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm h-fit space-y-4">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              خطة العمل العاجلة ومتابعة القرارات المفتوحة
-            </h3>
-
-            <form onSubmit={handleAddAction} className="space-y-2 text-xs bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl">
-              <input
-                value={newTask}
-                onChange={(e) => setNewTask(e.target.value)}
-                placeholder="أضف مهمة أو قرار متابعة جديد للفريق..."
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-              />
-              <div className="flex gap-2">
+          <div className="xl:col-span-5">
+            <CollapsibleCard title="سجل المهام العاجلة والقرارات المفتوحة" badge={`${state.actionItems.filter((a) => !a.done).length} قائمة`}>
+              <form onSubmit={handleAddAction} className="space-y-2 text-xs bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl mb-3">
                 <input
-                  value={newOwner}
-                  onChange={(e) => setNewOwner(e.target.value)}
-                  placeholder="المسؤول"
-                  className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  value={newTask}
+                  onChange={(e) => setNewTask(e.target.value)}
+                  placeholder="أضف مهمة أو قرار متابعة جديد للفريق..."
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
                 />
-                <input
-                  value={newDay}
-                  onChange={(e) => setNewDay(e.target.value)}
-                  placeholder="الموعد"
-                  className="w-28 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
-                />
-                <button
-                  type="submit"
-                  className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold inline-flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  إضافة
-                </button>
-              </div>
-            </form>
-
-            <div className="space-y-2 text-xs">
-              {state.actionItems.map((act) => (
-                <label
-                  key={act.id}
-                  className={`flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer ${
-                    act.done
-                      ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900 opacity-70'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
-                  }`}
-                >
+                <div className="flex gap-2">
                   <input
-                    type="checkbox"
-                    checked={act.done}
-                    onChange={() => onToggleAction(act.id)}
-                    className="mt-0.5 w-4 h-4 accent-emerald-600"
+                    value={newOwner}
+                    onChange={(e) => setNewOwner(e.target.value)}
+                    placeholder="المسؤول"
+                    className="flex-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
                   />
-                  <div className="flex-1">
-                    <div className={`font-semibold text-slate-900 dark:text-white ${act.done ? 'line-through' : ''}`}>
-                      {act.task}
+                  <input
+                    value={newDay}
+                    onChange={(e) => setNewDay(e.target.value)}
+                    placeholder="الموعد"
+                    className="w-28 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> إضافة
+                  </button>
+                </div>
+              </form>
+
+              <div className="space-y-2 text-xs">
+                {state.actionItems.map((act) => (
+                  <div
+                    key={act.id}
+                    className={`flex items-start gap-2.5 p-3 rounded-xl border ${
+                      act.done
+                        ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900 opacity-70'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={act.done}
+                      onChange={() =>
+                        onMutate((s) => ({
+                          ...s,
+                          actionItems: s.actionItems.map((a) => (a.id === act.id ? { ...a, done: !a.done } : a)),
+                        }))
+                      }
+                      className="mt-0.5 w-4 h-4 accent-emerald-600 cursor-pointer"
+                    />
+                    <div className="flex-1">
+                      <div className={`font-semibold text-slate-900 dark:text-white ${act.done ? 'line-through' : ''}`}>
+                        {act.task}
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
+                        <span>المسؤول: {act.owner}</span>
+                        <span className="font-semibold text-amber-700 dark:text-amber-400">{act.dayLabel}</span>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
-                      <span>المسؤول: {act.owner}</span>
-                      <span className="font-semibold text-amber-700 dark:text-amber-400">{act.dayLabel}</span>
-                    </div>
+                    <button
+                      onClick={() =>
+                        onMutate((s) => ({
+                          ...s,
+                          actionItems: s.actionItems.filter((a) => a.id !== act.id),
+                        }))
+                      }
+                      className="p-1 text-rose-400 hover:text-rose-600"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-                </label>
-              ))}
-            </div>
+                ))}
+              </div>
+            </CollapsibleCard>
           </div>
         </div>
       )}
 
-      {/* Sub-tab 4: Hosting Track (AFAQY vs Elm) */}
+      {/* Sub-tab 4: Hosting */}
       {subTab === 'hosting' && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                حسم بيئة الاستضافة النهائية للنظام (أفاقي كما في 1447هـ أم النقل إلى بيئة شركة عَلم)
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                الموعد المستهدف للحسم: 31 أكتوبر 2026 — تمضي أفاقي بالاستضافة الحالية مع حصر مستلزمات النقل لاستيعاب أي قرار دون أثر على الجدول.
-              </p>
-            </div>
-            <div className="flex gap-2">
+        <CollapsibleCard
+          title="حسم بيئة الاستضافة النهائية للنظام (أفاقي أم شركة علم)"
+          subtitle="الموعد المستهدف للحسم: 31 أكتوبر 2026"
+          icon={<Server className="w-5 h-5" />}
+          headerActions={
+            <div className="flex gap-1.5">
               {[
                 { id: 'undecided', label: 'بانتظار الحسم' },
-                { id: 'afaaqy', label: 'استضافة أفاقي (حالية)' },
-                { id: 'elm', label: 'نقل لبيئة شركة علم' },
+                { id: 'afaaqy', label: 'استضافة أفاقي' },
+                { id: 'elm', label: 'نقل لشركة علم' },
               ].map((opt) => (
                 <button
                   key={opt.id}
-                  onClick={() => onSetHosting(opt.id as 'undecided' | 'afaaqy' | 'elm')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                  onClick={() =>
+                    onMutate((s) => ({ ...s, hostingSelection: opt.id as 'undecided' | 'afaaqy' | 'elm' }))
+                  }
+                  className={`px-3 py-1 rounded-xl text-xs font-semibold border transition ${
                     state.hostingSelection === opt.id
                       ? 'bg-emerald-700 text-white border-emerald-700'
                       : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
@@ -429,8 +658,8 @@ export const GovernanceView: React.FC<Props> = ({
                 </button>
               ))}
             </div>
-          </div>
-
+          }
+        >
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead>
@@ -447,7 +676,14 @@ export const GovernanceView: React.FC<Props> = ({
                     <td className="py-3 px-2 font-bold text-slate-900 dark:text-white">{hc.label}</td>
                     <td className="py-3 px-2 text-center">
                       <button
-                        onClick={() => onUpdateHostingCheck(hc.id, { afaaqyReady: !hc.afaaqyReady })}
+                        onClick={() =>
+                          onMutate((s) => ({
+                            ...s,
+                            hostingChecklist: s.hostingChecklist.map((h) =>
+                              h.id === hc.id ? { ...h, afaaqyReady: !h.afaaqyReady } : h
+                            ),
+                          }))
+                        }
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold ${
                           hc.afaaqyReady
                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
@@ -460,7 +696,14 @@ export const GovernanceView: React.FC<Props> = ({
                     </td>
                     <td className="py-3 px-2 text-center">
                       <button
-                        onClick={() => onUpdateHostingCheck(hc.id, { elmReady: !hc.elmReady })}
+                        onClick={() =>
+                          onMutate((s) => ({
+                            ...s,
+                            hostingChecklist: s.hostingChecklist.map((h) =>
+                              h.id === hc.id ? { ...h, elmReady: !h.elmReady } : h
+                            ),
+                          }))
+                        }
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold ${
                           hc.elmReady
                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
@@ -477,8 +720,164 @@ export const GovernanceView: React.FC<Props> = ({
               </tbody>
             </table>
           </div>
-        </div>
+        </CollapsibleCard>
       )}
+
+      {/* Modals */}
+      <RecordEditorModal
+        open={addLead || Boolean(editLead)}
+        title={editLead ? 'تعديل مسؤول القيادة' : 'إضافة مسؤول قيادي جديد'}
+        fields={LEAD_FIELDS}
+        initialValues={editLead ? { ...editLead } : { name: '', contactTag: 'إدارة المشروع', role: '', scope: '' }}
+        onClose={() => {
+          setAddLead(false);
+          setEditLead(null);
+        }}
+        onSave={(vals) => {
+          if (editLead) {
+            onMutate((s) => ({
+              ...s,
+              teamLeads: s.teamLeads.map((x) => (x.id === editLead.id ? ({ ...x, ...vals } as TeamLead) : x)),
+            }));
+          } else {
+            onMutate((s) => ({
+              ...s,
+              teamLeads: [...s.teamLeads, { id: `tl-${Date.now()}`, ...(vals as Omit<TeamLead, 'id'>) }],
+            }));
+          }
+        }}
+      />
+
+      <RecordEditorModal
+        open={addStaff || editStaffIdx !== null}
+        title={editStaffIdx !== null ? 'تعديل البند الوظيفي' : 'إضافة بند وظيفي جديد'}
+        fields={STAFF_FIELDS}
+        initialValues={
+          editStaffIdx !== null && state.staffing[editStaffIdx]
+            ? { ...state.staffing[editStaffIdx] }
+            : { group: 'إدارة المشروع', role: '', count: 1, note: '' }
+        }
+        onClose={() => {
+          setAddStaff(false);
+          setEditStaffIdx(null);
+        }}
+        onSave={(vals) => {
+          if (editStaffIdx !== null) {
+            onMutate((s) => ({
+              ...s,
+              staffing: s.staffing.map((it, i) => (i === editStaffIdx ? (vals as unknown as StaffingItem) : it)),
+            }));
+          } else {
+            onMutate((s) => ({
+              ...s,
+              staffing: [...s.staffing, vals as unknown as StaffingItem],
+            }));
+          }
+        }}
+      />
+
+      <RecordEditorModal
+        open={addRisk || Boolean(editRisk)}
+        title={editRisk ? 'تعديل الخطر الحرج' : 'إضافة خطر جديد لسجل المخاطر'}
+        fields={RISK_FIELDS}
+        initialValues={
+          editRisk
+            ? { ...editRisk }
+            : {
+                title: '',
+                enabler: 'الوزارة',
+                status: 'open',
+                likelihood: 3,
+                severity: 4,
+                impact: '',
+                mitigation: '',
+                linkedNote: '',
+              }
+        }
+        onClose={() => {
+          setAddRisk(false);
+          setEditRisk(null);
+        }}
+        onSave={(vals) => {
+          const clamped = {
+            ...vals,
+            likelihood: Math.max(1, Math.min(5, Number(vals.likelihood))) as 1 | 2 | 3 | 4 | 5,
+            severity: Math.max(1, Math.min(5, Number(vals.severity))) as 1 | 2 | 3 | 4 | 5,
+          };
+          if (editRisk) {
+            onMutate((s) => ({
+              ...s,
+              risks: s.risks.map((r) => (r.id === editRisk.id ? ({ ...r, ...clamped } as RiskItem) : r)),
+            }));
+          } else {
+            onMutate((s) => ({
+              ...s,
+              risks: [...s.risks, { id: Date.now(), ...(clamped as Omit<RiskItem, 'id'>) }],
+            }));
+          }
+        }}
+      />
+
+      <RecordEditorModal
+        open={addAssum || Boolean(editAssum)}
+        title={editAssum ? 'تعديل الافتراض التخطيطي' : 'إضافة افتراض تخطيطي جديد'}
+        fields={ASSUMPTION_FIELDS}
+        initialValues={
+          editAssum
+            ? { ...editAssum }
+            : { statement: '', basis: '', authority: 'الوزارة', confirmBy: '2026-12-31', status: 'pending' }
+        }
+        onClose={() => {
+          setAddAssum(false);
+          setEditAssum(null);
+        }}
+        onSave={(vals) => {
+          if (editAssum) {
+            onMutate((s) => ({
+              ...s,
+              assumptions: s.assumptions.map((a) =>
+                a.id === editAssum.id ? ({ ...a, ...vals } as AssumptionItem) : a
+              ),
+            }));
+          } else {
+            onMutate((s) => ({
+              ...s,
+              assumptions: [...s.assumptions, { id: Date.now(), ...(vals as Omit<AssumptionItem, 'id'>) }],
+            }));
+          }
+        }}
+      />
+
+      <RecordEditorModal
+        open={addSupport}
+        title="إضافة نقطة دعم مطلوبة من الوزارة / الشركاء"
+        fields={SUPPORT_FIELDS}
+        initialValues={{ title: '', authority: 'الوزارة', tier: 'critical' }}
+        onClose={() => setAddSupport(false)}
+        onSave={(vals) => {
+          const tier = vals.tier as MinistrySupportItem['tier'];
+          const tierLabel =
+            tier === 'immediate'
+              ? 'فوري (أغسطس – سبتمبر)'
+              : tier === 'near'
+              ? 'قريب (سبتمبر – أكتوبر)'
+              : 'حاسم (أكتوبر – ديسمبر)';
+          onMutate((s) => ({
+            ...s,
+            ministrySupport: [
+              ...s.ministrySupport,
+              {
+                id: `ms-${Date.now()}`,
+                tier,
+                tierLabel,
+                title: String(vals.title),
+                authority: String(vals.authority),
+                done: false,
+              },
+            ],
+          }));
+        }}
+      />
     </div>
   );
 };

@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   Github,
   HardDrive,
+  MonitorDown,
   RefreshCw,
   RotateCcw,
   Server,
@@ -15,12 +16,13 @@ import {
   Upload,
 } from 'lucide-react';
 import { GitHubSyncConfig, ProjectState } from '../types';
-import { SectionHeader } from './ui';
+import { CollapsibleCard, SectionHeader } from './ui';
 import {
   exportProjectToExcel,
   exportStateJSON,
   exportToMSProjectXML,
   exportToPrimaveraXER,
+  importMasterExcelWorkbook,
 } from '../utils/exporters';
 import {
   pullStateFromGitHub,
@@ -45,11 +47,27 @@ export const SyncExportView: React.FC<Props> = ({
   onResetBaseline,
 }) => {
   const [busy, setBusy] = useState(false);
+  const [commitNote, setCommitNote] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
+  const excelMasterRef = useRef<HTMLInputElement>(null);
 
   const notify = (type: 'ok' | 'err', text: string) => {
     setFeedback({ type, text });
+  };
+
+  const handleMasterExcelUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const { nextState, summary } = await importMasterExcelWorkbook(file, state);
+      onReplaceState(nextState);
+      notify('ok', `تم استيراد وتحديث بيانات المشروع من ملف Excel بنجاح: ${summary}`);
+    } catch (err) {
+      notify('err', err instanceof Error ? err.message : 'تعذر استيراد ملف Excel');
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleJsonImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -71,10 +89,10 @@ export const SyncExportView: React.FC<Props> = ({
   const handleGitHubPull = async () => {
     setBusy(true);
     try {
-      const pulled = await pullStateFromGitHub(syncConfig);
+      const { state: pulled, sha } = await pullStateFromGitHub(syncConfig);
       onReplaceState(pulled);
-      onUpdateSyncConfig({ lastSyncedAt: new Date().toISOString() });
-      notify('ok', 'تم سحب أحدث تحديثات الفريق من مستودع GitHub بنجاح!');
+      onUpdateSyncConfig({ lastSyncedAt: new Date().toISOString(), lastSyncedSha: sha });
+      notify('ok', 'تم سحب أحدث تحديثات الفريق من مستودع GitHub بنجاح (وتحديث الـ .exe والويب)!');
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'فشل السحب من GitHub');
     } finally {
@@ -85,9 +103,10 @@ export const SyncExportView: React.FC<Props> = ({
   const handleGitHubPush = async () => {
     setBusy(true);
     try {
-      const ts = await pushStateToGitHub(syncConfig, state);
-      onUpdateSyncConfig({ lastSyncedAt: ts });
-      notify('ok', 'تم رفع وحفظ تحديثات الفريق على مستودع GitHub الخاص بنجاح!');
+      const { syncedAt, newSha } = await pushStateToGitHub(syncConfig, state, commitNote);
+      onUpdateSyncConfig({ lastSyncedAt: syncedAt, lastSyncedSha: newSha });
+      setCommitNote('');
+      notify('ok', 'تم حفظ ورفع تعديلاتك على مستودع GitHub بنجاح مع حماية عدم الكتابة العشوائية!');
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'فشل الرفع على GitHub');
     } finally {
@@ -101,7 +120,7 @@ export const SyncExportView: React.FC<Props> = ({
       const pulled = await pullStateFromSelfHosted(syncConfig.selfHostedApiUrl);
       onReplaceState(pulled);
       onUpdateSyncConfig({ lastSyncedAt: new Date().toISOString() });
-      notify('ok', 'تم سحب البيانات الحية من خادم أفاقي المحلي (On-Premise) بنجاح!');
+      notify('ok', 'تم سحب البيانات الحية من خادم أفاقي المحلي بنجاح!');
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'تعذر الاتصال بالخادم المحلي');
     } finally {
@@ -114,7 +133,7 @@ export const SyncExportView: React.FC<Props> = ({
     try {
       const ts = await pushStateToSelfHosted(syncConfig.selfHostedApiUrl, state);
       onUpdateSyncConfig({ lastSyncedAt: ts });
-      notify('ok', 'تم حفظ التعديلات على خادم أفاقي المحلي (On-Premise) ومشاركتها مع كل الفريق!');
+      notify('ok', 'تم حفظ التعديلات على خادم أفاقي المحلي!');
     } catch (err) {
       notify('err', err instanceof Error ? err.message : 'فشل الحفظ على الخادم المحلي');
     } finally {
@@ -125,8 +144,8 @@ export const SyncExportView: React.FC<Props> = ({
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="مركز التصدير، العمل الجماعي، والمزامنة السيادية (GitHub & On-Premise)"
-        subtitle="مصمم بمرونة كاملة ليعمل على GitHub Pages فورًا، أو بمزامنة مستودع GitHub خاص، أو على خادم أفاقي الداخلي داخل المملكة (موافق لضوابط NCA)"
+        title="مركز Excel الشامل، مزامنة GitHub، والتشغيل كـ (.exe + Web)"
+        subtitle="عدّل بياناتك من داخل الواجهة أو عبر ملف Excel واحد شامل (14 شيت)، وزامنها بضغطة زر بين برنامج الـ Desktop (.exe) وصفحة الويب على GitHub"
       />
 
       {feedback && (
@@ -144,218 +163,260 @@ export const SyncExportView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Exports Grid (Primavera, MS Project, Excel, JSON) */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
-        <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1 flex items-center gap-2">
-          <Download className="w-5 h-5 text-emerald-600" />
-          تصدير التقارير الرسمية للـ PMO والوزارة (بضغطة زر)
-        </h3>
-        <p className="text-xs text-slate-500 mb-4">
-          مهما كان النظام الذي يطلبه مكتب إدارة المشاريع في الوزارة (Primavera أو MS Project أو Excel)، يمكنك التصدير فورًا من نفس البيانات المحدثة.
-        </p>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <button
-            onClick={() => exportProjectToExcel(state)}
-            className="p-4 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-100/70 text-right transition"
-          >
-            <FileSpreadsheet className="w-6 h-6 text-emerald-700 dark:text-emerald-400 mb-2" />
-            <div className="font-bold text-sm text-slate-900 dark:text-white">ملف Excel الشامل (.xlsx)</div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              8 أوراق عمل: الجدول، المعالم، الـ11 موقعًا، النقاط، سايكو/مايلسايت، CMDB، البلاغات، والمخاطر.
-            </p>
-          </button>
+      {/* Master Excel Round-Trip Hub */}
+      <CollapsibleCard
+        title="منظومة Excel الشاملة ذهابًا وإيابًا (14 شيت متكامل — Import & Export)"
+        subtitle="صدّر ملف Excel الشامل، عدّل أي أرقام أو تواريخ أو أضف مئات الصفوف في أي شيت، ثم ارفعه ليحدّث البرنامج بالكامل"
+        badge="14 Sheets"
+        icon={<FileSpreadsheet className="w-5 h-5" />}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="p-4 rounded-2xl border-2 border-emerald-300 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/25 flex flex-col justify-between">
+            <div>
+              <FileSpreadsheet className="w-6 h-6 text-emerald-700 dark:text-emerald-400 mb-2" />
+              <div className="font-extrabold text-sm text-slate-900 dark:text-white">
+                تصدير واستيراد Excel الشامل
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
+                يشمل: القرارات، المراحل، المعالم، المواقع، النقاط، حزم المشتريات، سايكو، مايلسايت، المحلي، CMDB، البلاغات، المخاطر، الافتراضات، والتوظيف.
+              </p>
+            </div>
+            <div className="flex gap-2 mt-3">
+              <button
+                onClick={() => exportProjectToExcel(state)}
+                className="flex-1 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1"
+              >
+                <Download className="w-3.5 h-3.5" /> تصدير
+              </button>
+              <input
+                ref={excelMasterRef}
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                onChange={handleMasterExcelUpload}
+                className="hidden"
+              />
+              <button
+                onClick={() => excelMasterRef.current?.click()}
+                className="flex-1 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1"
+              >
+                <Upload className="w-3.5 h-3.5" /> استيراد
+              </button>
+            </div>
+          </div>
 
           <button
             onClick={() => exportToPrimaveraXER(state)}
-            className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 text-right transition"
+            className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 text-right transition flex flex-col justify-between"
           >
-            <Download className="w-6 h-6 text-slate-800 dark:text-slate-200 mb-2" />
-            <div className="font-bold text-sm text-slate-900 dark:text-white">ملف Primavera P6 (.xer)</div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              جدول WBS متكامل مع الأنشطة والـ15 معلمًا والعلاقات التسلسلية لتسليمات الـ PMO.
-            </p>
+            <div>
+              <Download className="w-6 h-6 text-slate-800 dark:text-slate-200 mb-2" />
+              <div className="font-bold text-sm text-slate-900 dark:text-white">ملف Primavera P6 (.xer)</div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                جدول WBS متكامل مع الأنشطة والمعالم والعلاقات لتسليمات الـ PMO في الوزارة.
+              </p>
+            </div>
+            <span className="mt-3 text-xs font-bold text-emerald-700 dark:text-emerald-400">تحميل .XER ←</span>
           </button>
 
           <button
             onClick={() => exportToMSProjectXML(state)}
-            className="p-4 rounded-xl border border-sky-200 dark:border-sky-900 bg-sky-50/50 dark:bg-sky-950/20 hover:bg-sky-100/70 text-right transition"
+            className="p-4 rounded-2xl border border-sky-200 dark:border-sky-900 bg-sky-50/50 dark:bg-sky-950/20 hover:bg-sky-100/70 text-right transition flex flex-col justify-between"
           >
-            <FileCode2 className="w-6 h-6 text-sky-700 dark:text-sky-400 mb-2" />
-            <div className="font-bold text-sm text-slate-900 dark:text-white">ملف MS Project (.xml)</div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              صيغة MSPDI XML قياسية تفتح مباشرة على Microsoft Project و Project Server.
-            </p>
+            <div>
+              <FileCode2 className="w-6 h-6 text-sky-700 dark:text-sky-400 mb-2" />
+              <div className="font-bold text-sm text-slate-900 dark:text-white">ملف MS Project (.xml)</div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                صيغة MSPDI XML تفتح مباشرة على Microsoft Project و Project Server.
+              </p>
+            </div>
+            <span className="mt-3 text-xs font-bold text-sky-700 dark:text-sky-400">تحميل .XML ←</span>
           </button>
 
-          <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/40 dark:bg-amber-950/20 flex flex-col justify-between">
+          <div className="p-4 rounded-2xl border border-amber-200 dark:border-amber-900 bg-amber-50/40 dark:bg-amber-950/20 flex flex-col justify-between">
             <div>
               <FileJson className="w-6 h-6 text-amber-600 mb-2" />
-              <div className="font-bold text-sm text-slate-900 dark:text-white">نسخة الفريق الاحتياطية (JSON)</div>
-              <p className="text-[11px] text-slate-500 mt-1">تبادل سريع دون اتصال بين أعضاء الفريق.</p>
+              <div className="font-bold text-sm text-slate-900 dark:text-white">نسخة كاملة احتياطية (JSON)</div>
+              <p className="text-[11px] text-slate-500 mt-1">شاملة الصور الميدانية وكافة الإعدادات.</p>
             </div>
             <div className="flex gap-2 mt-3">
               <button
                 onClick={() => exportStateJSON(state)}
-                className="flex-1 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+                className="flex-1 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-semibold"
               >
                 حفظ ملف
               </button>
-              <input
-                ref={jsonInputRef}
-                type="file"
-                accept=".json"
-                onChange={handleJsonImport}
-                className="hidden"
-              />
+              <input ref={jsonInputRef} type="file" accept=".json" onChange={handleJsonImport} className="hidden" />
               <button
                 onClick={() => jsonInputRef.current?.click()}
-                className="flex-1 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs font-semibold inline-flex items-center justify-center gap-1"
+                className="flex-1 py-2 rounded-xl bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-800 text-xs font-semibold inline-flex items-center justify-center gap-1"
               >
                 <Upload className="w-3 h-3" /> استعادة
               </button>
             </div>
           </div>
         </div>
-      </div>
+      </CollapsibleCard>
 
-      {/* 2 Live Team Sync Modes: Private GitHub Repo vs On-Premise Self-Hosted Server */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Mode 1: Private GitHub Sync */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Github className="w-5 h-5" />
-                مزامنة الفريق عبر مستودع GitHub خاص
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                يحفظ الفريق بياناته داخل ملف JSON في مستودعك الخاص مع سجل تاريخي كامل (Git History) بدون قاعدة بيانات خارجية.
-              </p>
-            </div>
-          </div>
+      {/* GitHub Sync between Desktop .exe & Web */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7">
+          <CollapsibleCard
+            title="مزامنة البيانات بين برنامج الـ Desktop (.exe) وصفحة الويب عبر GitHub"
+            subtitle="نظام مزامنة آمن مزود بحماية ذكية من الكتابة العشوائية (Conflict Guard) وسجل تعديلات بأسماء الفريق"
+            badge={syncConfig.lastSyncedAt ? 'متصل' : 'جاهز للربط'}
+            icon={<Github className="w-5 h-5" />}
+          >
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-semibold mb-1">اسم المحدّث الحالي (يظهر في سجل GitHub)</label>
+                  <input
+                    value={syncConfig.authorName ?? ''}
+                    onChange={(e) => onUpdateSyncConfig({ authorName: e.target.value })}
+                    placeholder="مثال: محمد صفوت"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">اسم حساب GitHub (Owner)</label>
+                  <input
+                    value={syncConfig.owner}
+                    onChange={(e) => onUpdateSyncConfig({ owner: e.target.value })}
+                    placeholder="mhmdsfwt371"
+                    dir="ltr"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">اسم المستودع (Repo)</label>
+                  <input
+                    value={syncConfig.repo}
+                    onChange={(e) => onUpdateSyncConfig({ repo: e.target.value })}
+                    placeholder="nusuk-1448h-opshub"
+                    dir="ltr"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">الفرع ومسار الملف</label>
+                  <div className="flex gap-1.5" dir="ltr">
+                    <input
+                      value={syncConfig.branch}
+                      onChange={(e) => onUpdateSyncConfig({ branch: e.target.value })}
+                      className="w-20 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+                    />
+                    <input
+                      value={syncConfig.filePath}
+                      onChange={(e) => onUpdateSyncConfig({ filePath: e.target.value })}
+                      className="flex-1 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+                    />
+                  </div>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold mb-1">
+                    رمز الوصول الشخصي (GitHub Fine-Grained PAT بصلاحية Contents Read/Write — يُحفظ محليًا فقط)
+                  </label>
+                  <input
+                    type="password"
+                    value={syncConfig.token}
+                    onChange={(e) => onUpdateSyncConfig({ token: e.target.value })}
+                    placeholder="github_pat_..."
+                    dir="ltr"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold mb-1">ملاحظة التحديث (اختياري قبل الرفع)</label>
+                  <input
+                    value={commitNote}
+                    onChange={(e) => setCommitNote(e.target.value)}
+                    placeholder="مثال: تحديث وصول الدفعة الأولى لسايكو واعتماد ديمو عرفات"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                  />
+                </div>
+              </div>
 
-          <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div>
-              <label className="block font-semibold mb-1">اسم المستخدم / المؤسسة (Owner)</label>
-              <input
-                value={syncConfig.owner}
-                onChange={(e) => onUpdateSyncConfig({ owner: e.target.value })}
-                placeholder="مثال: msafwat-afaqy"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
-              />
+              <div className="flex gap-2.5">
+                <button
+                  disabled={busy}
+                  onClick={handleGitHubPull}
+                  className="flex-1 py-3 rounded-xl bg-slate-900 dark:bg-slate-700 hover:opacity-90 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  <CloudDownload className="w-4 h-4" />
+                  1. سحب أحدث نسخة (Pull)
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={handleGitHubPush}
+                  className="flex-1 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  <CloudUpload className="w-4 h-4" />
+                  2. حفظ ورفع التحديث (Push)
+                </button>
+              </div>
             </div>
-            <div>
-              <label className="block font-semibold mb-1">اسم المستودع (Repo)</label>
-              <input
-                value={syncConfig.repo}
-                onChange={(e) => onUpdateSyncConfig({ repo: e.target.value })}
-                placeholder="nusuk-1448h-opshub"
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold mb-1">الفرع (Branch)</label>
-              <input
-                value={syncConfig.branch}
-                onChange={(e) => onUpdateSyncConfig({ branch: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold mb-1">مسار ملف البيانات</label>
-              <input
-                value={syncConfig.filePath}
-                onChange={(e) => onUpdateSyncConfig({ filePath: e.target.value })}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="block font-semibold mb-1">
-                رمز الوصول الشخصي (GitHub Fine-Grained PAT — يُحفظ محليًا في متصفحك فقط)
-              </label>
-              <input
-                type="password"
-                value={syncConfig.token}
-                onChange={(e) => onUpdateSyncConfig({ token: e.target.value })}
-                placeholder="github_pat_..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
-              />
-            </div>
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              disabled={busy}
-              onClick={handleGitHubPull}
-              className="flex-1 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-700 hover:opacity-90 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-            >
-              <CloudDownload className="w-4 h-4" />
-              سحب آخر تحديث (Pull)
-            </button>
-            <button
-              disabled={busy}
-              onClick={handleGitHubPush}
-              className="flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-            >
-              <CloudUpload className="w-4 h-4" />
-              حفظ ورفع التعديلات (Push)
-            </button>
-          </div>
+          </CollapsibleCard>
         </div>
 
-        {/* Mode 2: Sovereign On-Premise Self-Hosted Server (NCA Compliant) */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200 dark:border-emerald-900 p-5 shadow-sm space-y-4">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold mb-2">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              خيار السيادة الكاملة داخل المملكة (NCA On-Premise)
+        {/* Desktop .exe + PWA + Self-Host Info */}
+        <div className="lg:col-span-5 space-y-5">
+          <CollapsibleCard
+            title="تشغيل البرنامج كـ (.exe على الديسكتوب) + (PWA ويب)"
+            icon={<MonitorDown className="w-5 h-5" />}
+          >
+            <div className="space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900">
+                <div className="font-bold text-emerald-900 dark:text-emerald-200">
+                  1. نسخة سطح المكتب للويندوز (NusukOpsHub-1448H.exe)
+                </div>
+                <p className="mt-1">
+                  مبنية داخل مجلد <code>release-desktop/</code> وتضم وضعين من شريط القوائم العلوي: <strong>الوضع المدمج السريع (Offline + GitHub Sync)</strong> و<strong>الوضع السحابي المباشر (Live GitHub Web)</strong> الذي يعرض أي تعديل ترفعه على GitHub فورًا!
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900">
+                <div className="font-bold text-sky-900 dark:text-sky-200">
+                  2. التثبيت من المتصفح بضغطة زر (PWA)
+                </div>
+                <p className="mt-1">
+                  عند فتح رابط GitHub Pages من Chrome أو Edge، يظهر زر <strong>تثبيت على سطح المكتب</strong> لتنزيل أيقونة مستقلة على شريط المهام أو الجوال تتحدث تلقائيًا.
+                </p>
+              </div>
             </div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Server className="w-5 h-5 text-emerald-600" />
-              الربط بخادم أفاقي الداخلي (Self-Hosted Server)
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              المشروع يحتوي على خادم Node.js مدمج (<code>server/index.mjs</code>) وملف <code>Dockerfile</code> لتشغيل المنظومة داخل سيرفرات أفاقي أو الوزارة بحيث تتشارك الفرق الـ 40 البيانات لحظيًا دون خروج بايت واحد خارج المملكة.
-            </p>
-          </div>
+          </CollapsibleCard>
 
-          <div className="text-xs">
-            <label className="block font-semibold mb-1">رابط الخادم الداخلي (On-Premise API URL)</label>
-            <input
-              value={syncConfig.selfHostedApiUrl}
-              onChange={(e) => onUpdateSyncConfig({ selfHostedApiUrl: e.target.value })}
-              placeholder="http://localhost:4480"
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
-              dir="ltr"
-            />
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              disabled={busy}
-              onClick={handleSelfHostedPull}
-              className="flex-1 py-2.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-            >
-              <RefreshCw className="w-4 h-4" />
-              سحب من الخادم المحلي
-            </button>
-            <button
-              disabled={busy}
-              onClick={handleSelfHostedPush}
-              className="flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
-            >
-              <HardDrive className="w-4 h-4" />
-              حفظ على الخادم المحلي
-            </button>
-          </div>
-
-          <div className="text-[11px] bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl font-mono text-slate-600 dark:text-slate-300" dir="ltr">
-            # Run Sovereign On-Premise Server:<br />
-            npm run build &amp;&amp; npm run server<br />
-            # Or via Docker:<br />
-            docker compose up -d
-          </div>
+          <CollapsibleCard
+            title="خيار خادم أفاقي الداخلي (NCA On-Premise)"
+            defaultOpen={false}
+            icon={<Server className="w-5 h-5" />}
+          >
+            <div className="space-y-3 text-xs">
+              <div className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400 font-bold">
+                <ShieldCheck className="w-4 h-4" /> متاح متى رغبت بتشغيل سيرفر محلي مشترك
+              </div>
+              <input
+                value={syncConfig.selfHostedApiUrl}
+                onChange={(e) => onUpdateSyncConfig({ selfHostedApiUrl: e.target.value })}
+                dir="ltr"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
+              />
+              <div className="flex gap-2">
+                <button
+                  disabled={busy}
+                  onClick={handleSelfHostedPull}
+                  className="flex-1 py-2 rounded-xl bg-sky-700 text-white font-bold inline-flex items-center justify-center gap-1"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" /> سحب محلي
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={handleSelfHostedPush}
+                  className="flex-1 py-2 rounded-xl bg-emerald-700 text-white font-bold inline-flex items-center justify-center gap-1"
+                >
+                  <HardDrive className="w-3.5 h-3.5" /> حفظ محلي
+                </button>
+              </div>
+            </div>
+          </CollapsibleCard>
         </div>
       </div>
 
@@ -363,13 +424,13 @@ export const SyncExportView: React.FC<Props> = ({
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
         <div>
           <div className="font-bold text-slate-900 dark:text-white">
-            التخزين المحلي التلقائي نشط · آخر تحديث:{' '}
+            الحفظ التلقائي الفوري نشط · آخر تعديل:{' '}
             <span className="font-mono text-emerald-700 dark:text-emerald-400">
               {new Date(state.lastUpdated).toLocaleString('ar-SA')}
             </span>
           </div>
           <p className="text-slate-500 mt-0.5">
-            جميع التعديلات تُحفظ فورًا في متصفحك حتى دون إنترنت. يمكنك إعادة ضبط البيانات إلى خط الأساس الرسمي لحج 1448هـ في أي وقت.
+            يمكنك في أي وقت إعادة ضبط البيانات إلى خط الأساس الرسمي لحج 1448هـ المستخرج من وثائق المشروع.
           </p>
         </div>
         <button

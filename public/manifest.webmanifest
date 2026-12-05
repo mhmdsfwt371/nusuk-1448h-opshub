@@ -1,0 +1,20 @@
+{
+  "name": "Nusuk OpsHub 1448H | منظومة أفاقي لقارئات نُسُك",
+  "short_name": "Nusuk 1448H",
+  "description": "منظومة أفاقي الموحدة لإدارة وتخطيط وتشغيل مشروع قارئات نُسُك لموسم حج 1448هـ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#020617",
+  "theme_color": "#064e3b",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -2,24 +2,23 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardCheck,
+  Edit3,
   PackageOpen,
   Plus,
   Search,
   Smartphone,
-  Sparkles,
+  Trash2,
   Upload,
-  Users,
   Wrench,
 } from 'lucide-react';
 import { FieldPoint, PointStage, ProjectState, SiteZone } from '../types';
 import { ProgressBar, SectionHeader, StatusBadge } from './ui';
+import { EditorField, RecordEditorModal } from './RecordEditorModal';
 import { parsePointsSpreadsheet } from '../utils/exporters';
 
 interface Props {
   state: ProjectState;
-  onUpdateZone: (id: string, patch: Partial<SiteZone>) => void;
-  onAddPoint: (pt: FieldPoint) => void;
-  onImportPoints: (pts: FieldPoint[]) => void;
+  onMutate: (updater: (prev: ProjectState) => ProjectState) => void;
   onOpenInMobileApp: (pointId: string) => void;
 }
 
@@ -34,25 +33,96 @@ const STAGE_LABELS: Record<PointStage, string> = {
   dismantled: 'تم الفك والاسترداد',
 };
 
-export const FieldRolloutView: React.FC<Props> = ({
-  state,
-  onUpdateZone,
-  onAddPoint,
-  onImportPoints,
-  onOpenInMobileApp,
-}) => {
+const ZONE_FIELDS: EditorField[] = [
+  { key: 'name', label: 'اسم الموقع (عربي)', type: 'text', required: true },
+  { key: 'enName', label: 'اسم الموقع (إنجليزي)', type: 'text', required: true, dir: 'ltr' },
+  {
+    key: 'category',
+    label: 'التصنيف',
+    type: 'select',
+    options: [
+      { value: 'camps', label: 'مخيمات (Camps)' },
+      { value: 'corridors', label: 'ممرات تفويج شمسية (Corridors)' },
+      { value: 'permanent', label: 'مواقع دائمة (Permanent)' },
+      { value: 'cameras', label: 'كاميرات الوزارة (Cameras)' },
+    ],
+  },
+  {
+    key: 'kitType',
+    label: 'نوع الطقم الفني',
+    type: 'select',
+    options: [
+      { value: 'camp_4port', label: 'طقم مخيم 4 منافذ + LED' },
+      { value: 'corridor_8port_solar', label: 'طقم ممر 8 منافذ + طاقة شمسية' },
+      { value: 'permanent_special', label: 'تجهيز موقع دائم خاص' },
+      { value: 'camera_only', label: 'كاميرا وزارة وبث فيديو' },
+    ],
+  },
+  { key: 'totalPoints', label: 'إجمالي النقاط المستهدفة', type: 'number', required: true },
+  { key: 'surveyedPoints', label: 'النقاط المرصودة بالإحداثيات', type: 'number', required: true },
+  { key: 'siteReadyPoints', label: 'النقاط الجاهزة ميدانيًا', type: 'number', required: true },
+  { key: 'kitReleasedPoints', label: 'النقاط التي أُطلقت عدتها', type: 'number', required: true },
+  { key: 'installedPoints', label: 'النقاط المركّبة', type: 'number', required: true },
+  { key: 'acceptedPoints', label: 'النقاط المختبرة والمعتمدة', type: 'number', required: true },
+  { key: 'dismantledPoints', label: 'النقاط المفكوكة بعد الموسم', type: 'number' },
+  { key: 'teams', label: 'عدد فرق العمل المخصصة', type: 'number', required: true },
+  { key: 'techsPerTeam', label: 'عدد الفنيين في الفريق', type: 'number', required: true },
+  { key: 'totalTechs', label: 'إجمالي الفنيين بالموقع', type: 'number', required: true },
+  { key: 'dailyRatePerTeam', label: 'الإنتاج اليومي لكل فريق (نقطة/يوم)', type: 'number', required: true },
+  { key: 'plannedWorkDays', label: 'أيام العمل المخططة', type: 'number', required: true },
+  { key: 'lat', label: 'خط العرض (GPS Latitude)', type: 'number' },
+  { key: 'lng', label: 'خط الطول (GPS Longitude)', type: 'number' },
+  { key: 'dismantleAfterSeason', label: 'يُفك ويُسترد بعد انتهاء موسم الحج', type: 'checkbox' },
+  { key: 'reuse1447Eligible', label: 'مؤهل لإعادة استخدام أجهزة 1447هـ', type: 'checkbox' },
+  { key: 'constraint', label: 'قيد التنفيذ الحاكم', type: 'textarea', required: true },
+  { key: 'technicalFeature', label: 'الخاصية الفنية المميزة', type: 'textarea', required: true },
+];
+
+export const FieldRolloutView: React.FC<Props> = ({ state, onMutate, onOpenInMobileApp }) => {
   const [subTab, setSubTab] = useState<'zones' | 'demos' | 'points' | 'dismantle'>('zones');
   const [search, setSearch] = useState('');
   const [zoneFilter, setZoneFilter] = useState('all');
-  const [showAddModal, setShowAddModal] = useState(false);
   const [importNotice, setImportNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [newCode, setNewCode] = useState('');
-  const [newName, setNewName] = useState('');
-  const [newZoneId, setNewZoneId] = useState('mina-camps');
-  const [newTeam, setNewTeam] = useState('فريق مكة الميداني (أ)');
-  const [newSupervisor, setNewSupervisor] = useState('مصطفى مجدي');
+  const [editingZone, setEditingZone] = useState<SiteZone | null>(null);
+  const [addingZone, setAddingZone] = useState(false);
+  const [editingPoint, setEditingPoint] = useState<FieldPoint | null>(null);
+  const [addingPoint, setAddingPoint] = useState(false);
+
+  const pointFields: EditorField[] = useMemo(
+    () => [
+      { key: 'code', label: 'رمز النقطة (Code)', type: 'text', required: true, dir: 'ltr' },
+      {
+        key: 'zoneId',
+        label: 'الموقع',
+        type: 'select',
+        options: state.zones.map((z) => ({ value: z.id, label: z.name })),
+      },
+      { key: 'name', label: 'اسم / وصف النقطة', type: 'text', required: true, colSpan: 2 },
+      {
+        key: 'stage',
+        label: 'المرحلة الحالية',
+        type: 'select',
+        options: (Object.keys(STAGE_LABELS) as PointStage[]).map((st) => ({
+          value: st,
+          label: STAGE_LABELS[st],
+        })),
+      },
+      { key: 'assignedTeam', label: 'الفريق المكلّف', type: 'text' },
+      { key: 'supervisor', label: 'المشرف الميداني', type: 'text' },
+      { key: 'serviceCompany', label: 'شركة الخدمة / الجهة', type: 'text' },
+      { key: 'readerSerial', label: 'سيريال قارئ RFID', type: 'text', dir: 'ltr' },
+      { key: 'cameraSerial', label: 'سيريال كاميرا AI', type: 'text', dir: 'ltr' },
+      { key: 'routerSerial', label: 'سيريال راوتر UR32', type: 'text', dir: 'ltr' },
+      { key: 'simNumber', label: 'رقم شريحة SIM', type: 'text', dir: 'ltr' },
+      { key: 'gpsLat', label: 'خط العرض (Lat)', type: 'number' },
+      { key: 'gpsLng', label: 'خط الطول (Lng)', type: 'number' },
+      { key: 'isDemo', label: 'نقطة نموذجية (Demo Site)', type: 'checkbox', colSpan: 2 },
+      { key: 'notes', label: 'ملاحظات', type: 'textarea' },
+    ],
+    [state.zones]
+  );
 
   const totals = useMemo(() => {
     const totalPts = state.zones.reduce((s, z) => s + z.totalPoints, 0);
@@ -66,9 +136,6 @@ export const FieldRolloutView: React.FC<Props> = ({
     const dismantleTarget = state.zones
       .filter((z) => z.dismantleAfterSeason)
       .reduce((s, z) => s + z.totalPoints, 0);
-    const dismantleDone = state.zones
-      .filter((z) => z.dismantleAfterSeason)
-      .reduce((s, z) => s + z.dismantledPoints, 0);
     const permanentPts = state.zones
       .filter((z) => !z.dismantleAfterSeason)
       .reduce((s, z) => s + z.totalPoints, 0);
@@ -82,7 +149,6 @@ export const FieldRolloutView: React.FC<Props> = ({
       teams,
       techs,
       dismantleTarget,
-      dismantleDone,
       permanentPts,
     };
   }, [state.zones]);
@@ -105,7 +171,7 @@ export const FieldRolloutView: React.FC<Props> = ({
     if (!file) return;
     try {
       const parsed = await parsePointsSpreadsheet(file);
-      onImportPoints(parsed);
+      onMutate((s) => ({ ...s, points: [...parsed, ...s.points] }));
       setImportNotice(`تم استيراد ${parsed.length} نقطة مُرمّزة بنجاح من الملف ${file.name}`);
       setSubTab('points');
     } catch {
@@ -115,66 +181,23 @@ export const FieldRolloutView: React.FC<Props> = ({
     }
   };
 
-  const handleCreatePoint = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCode.trim() || !newName.trim()) return;
-    const zone = state.zones.find((z) => z.id === newZoneId);
-    const pt: FieldPoint = {
-      id: `pt-${Date.now()}`,
-      code: newCode.trim().toUpperCase(),
-      zoneId: newZoneId,
-      name: newName.trim(),
-      isDemo: false,
-      stage: 'surveyed',
-      assignedTeam: newTeam,
-      supervisor: newSupervisor,
-      serviceCompany: 'بانتظار التخصيص',
-      gpsLat: zone?.lat ?? 21.4133,
-      gpsLng: zone?.lng ?? 39.8933,
-      readerSerial: '',
-      cameraSerial: '',
-      routerSerial: '',
-      switchSerial: '',
-      simNumber: '',
-      solarKitSerial: '',
-      ledSerial: '',
-      rfidAccuracy: null,
-      aiCountAccuracy: null,
-      checklist: {
-        permitApproved: false,
-        frameHandoverSigned: false,
-        powerOrSolarReady: false,
-        readerMounted: false,
-        cameraCalibrated: false,
-        networkConnected: false,
-        nusukPlatformVerified: false,
-        serviceCompanyHandover: false,
-      },
-      notes: '',
-      updatedAt: new Date().toISOString(),
-      updatedBy: newSupervisor,
-    };
-    onAddPoint(pt);
-    setNewCode('');
-    setNewName('');
-    setShowAddModal(false);
-    setSubTab('points');
-  };
-
   const adjustZoneField = (
     z: SiteZone,
     field: 'siteReadyPoints' | 'kitReleasedPoints' | 'installedPoints' | 'acceptedPoints' | 'dismantledPoints',
     delta: number
   ) => {
     const next = Math.max(0, Math.min(z.totalPoints, z[field] + delta));
-    onUpdateZone(z.id, { [field]: next });
+    onMutate((s) => ({
+      ...s,
+      zones: s.zones.map((zn) => (zn.id === z.id ? { ...zn, [field]: next } : zn)),
+    }));
   };
 
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="النشر الميداني والمواقع الـ 11 والفرق الـ 40 (Sitetracker Rollout Engine)"
-        subtitle="مسار التنفيذ القياسي من 4 خطوات: جاهزية المستودع ← جاهزية الموقع ← إطلاق الدفعة ← التركيب والاختبار والاعتماد"
+        title="النشر الميداني والمواقع والفرق (Sitetracker Rollout Engine)"
+        subtitle="إدارة كاملة (إضافة / تعديل / حذف / استيراد Excel) للمواقع، الفرق الميدانية، الديموهات، والنقاط المُرمّزة"
         actions={
           <>
             <input
@@ -192,7 +215,14 @@ export const FieldRolloutView: React.FC<Props> = ({
               استيراد نقاط المسح (Excel/CSV)
             </button>
             <button
-              onClick={() => setShowAddModal(true)}
+              onClick={() => setAddingZone(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold"
+            >
+              <Plus className="w-4 h-4" />
+              إضافة موقع جديد
+            </button>
+            <button
+              onClick={() => setAddingPoint(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-sm"
             >
               <Plus className="w-4 h-4" />
@@ -243,10 +273,7 @@ export const FieldRolloutView: React.FC<Props> = ({
             color: 'border-emerald-300 dark:border-emerald-900',
           },
         ].map((item) => (
-          <div
-            key={item.step}
-            className={`bg-white dark:bg-slate-900 rounded-2xl border p-4 shadow-sm ${item.color}`}
-          >
+          <div key={item.step} className={`bg-white dark:bg-slate-900 rounded-2xl border p-4 shadow-sm ${item.color}`}>
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                 مرحلة {item.step}
@@ -262,10 +289,10 @@ export const FieldRolloutView: React.FC<Props> = ({
       {/* Sub-navigation Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
         {[
-          { id: 'zones', label: `المواقع الـ 11 والفرق (${totals.teams} فريق / ${totals.techs} فني)` },
-          { id: 'demos', label: `حالة الديموهات الخمسة (${demoPoints.filter((d) => d.stage === 'accepted' || d.stage === 'installed').length}/5)` },
+          { id: 'zones', label: `المواقع (${state.zones.length}) والفرق (${totals.teams} فريق / ${totals.techs} فني)` },
+          { id: 'demos', label: `الديموهات (${demoPoints.filter((d) => d.stage === 'accepted' || d.stage === 'installed').length}/${demoPoints.length})` },
           { id: 'points', label: `سجل النقاط المُرمّزة (${state.points.length})` },
-          { id: 'dismantle', label: `الفك والاسترداد ما بعد الموسم (${totals.dismantleTarget.toLocaleString('en-US')} يُفك / ${totals.permanentPts} دائم)` },
+          { id: 'dismantle', label: `الفك والاسترداد (${totals.dismantleTarget.toLocaleString('en-US')} يُفك / ${totals.permanentPts} دائم)` },
         ].map((t) => (
           <button
             key={t.id}
@@ -281,18 +308,10 @@ export const FieldRolloutView: React.FC<Props> = ({
         ))}
       </div>
 
-      {/* Sub-tab 1: 11 Zones Matrix */}
+      {/* Sub-tab 1: Zones Matrix */}
       {subTab === 'zones' && (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm overflow-x-auto">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span>
-              أطول مسار تركيب: <strong>30 يوم عمل</strong> بالفرق الـ 40 بالتوازي (المتاح 90 يوم عمل = هامش 60 يومًا). ممرات منى لا تعتمد على التخصيص وتُقدّم مبكرًا.
-            </span>
-            <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
-              استخدم (+ / -) لتحديث الإنجاز الميداني اليومي لكل موقع مباشرة
-            </span>
-          </div>
-          <table className="w-full text-right text-xs min-w-[1000px]">
+          <table className="w-full text-right text-xs min-w-[1060px]">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
                 <th className="py-2.5 px-2">الموقع</th>
@@ -303,8 +322,8 @@ export const FieldRolloutView: React.FC<Props> = ({
                 <th className="py-2.5 px-2 text-center">معتمد</th>
                 <th className="py-2.5 px-2 text-center">الفرق / الفنيون</th>
                 <th className="py-2.5 px-2 text-center">الإنتاج/يوم</th>
-                <th className="py-2.5 px-2 text-center">أيام العمل</th>
                 <th className="py-2.5 px-2">القيد والخاصية الفنية</th>
+                <th className="py-2.5 px-2 text-center">تحكم</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -317,11 +336,11 @@ export const FieldRolloutView: React.FC<Props> = ({
                         {z.name}
                         {z.reuse1447Eligible && (
                           <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px]">
-                            إعادة 1447هـ
+                            1447هـ
                           </span>
                         )}
                       </div>
-                      <div className="mt-1 w-32">
+                      <div className="mt-1 w-28">
                         <ProgressBar value={installPct} height="h-1.5" />
                       </div>
                     </td>
@@ -342,7 +361,7 @@ export const FieldRolloutView: React.FC<Props> = ({
                         <span className="font-mono font-bold w-8 text-center">{z.siteReadyPoints}</span>
                         <button
                           onClick={() => adjustZoneField(z, 'siteReadyPoints', 5)}
-                          className="w-5 h-5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 hover:bg-amber-200 font-bold"
+                          className="w-5 h-5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 font-bold"
                         >
                           +
                         </button>
@@ -361,7 +380,7 @@ export const FieldRolloutView: React.FC<Props> = ({
                         </span>
                         <button
                           onClick={() => adjustZoneField(z, 'installedPoints', 1)}
-                          className="w-5 h-5 rounded bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-200 hover:bg-sky-200 font-bold"
+                          className="w-5 h-5 rounded bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-200 font-bold"
                         >
                           +
                         </button>
@@ -380,21 +399,43 @@ export const FieldRolloutView: React.FC<Props> = ({
                         </span>
                         <button
                           onClick={() => adjustZoneField(z, 'acceptedPoints', 1)}
-                          className="w-5 h-5 rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 hover:bg-emerald-200 font-bold"
+                          className="w-5 h-5 rounded bg-emerald-100 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200 font-bold"
                         >
                           +
                         </button>
                       </div>
                     </td>
                     <td className="py-3 px-2 text-center">
-                      <span className="font-bold">{z.teams}</span> فرق ·{' '}
-                      <span className="text-slate-500">{z.totalTechs} فني</span>
+                      <span className="font-bold">{z.teams}</span> فرق · <span className="text-slate-500">{z.totalTechs} فني</span>
                     </td>
-                    <td className="py-3 px-2 text-center font-mono">{z.dailyRatePerTeam} نقطة/فريق</td>
-                    <td className="py-3 px-2 text-center font-mono font-semibold">{z.plannedWorkDays} يوم</td>
+                    <td className="py-3 px-2 text-center font-mono">
+                      {z.dailyRatePerTeam}/يوم ({z.plannedWorkDays}ي)
+                    </td>
                     <td className="py-3 px-2 max-w-xs">
                       <div className="text-slate-800 dark:text-slate-200 font-medium">{z.constraint}</div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{z.technicalFeature}</div>
+                    </td>
+                    <td className="py-3 px-2 text-center">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => setEditingZone(z)}
+                          className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
+                          title="تعديل بيانات الموقع والفرق"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (window.confirm(`حذف الموقع "${z.name}"؟`)) {
+                              onMutate((s) => ({ ...s, zones: s.zones.filter((zn) => zn.id !== z.id) }));
+                            }
+                          }}
+                          className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-500"
+                          title="حذف الموقع"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -402,7 +443,7 @@ export const FieldRolloutView: React.FC<Props> = ({
             </tbody>
             <tfoot>
               <tr className="bg-slate-50 dark:bg-slate-800/70 font-bold text-slate-900 dark:text-white">
-                <td className="py-3 px-2">الإجمالي (11 موقعًا)</td>
+                <td className="py-3 px-2">الإجمالي ({state.zones.length} موقعًا)</td>
                 <td className="py-3 px-2 text-center font-mono">{totals.totalPts.toLocaleString('en-US')}</td>
                 <td className="py-3 px-2 text-center font-mono text-emerald-700 dark:text-emerald-400">
                   {totals.surveyed.toLocaleString('en-US')}
@@ -413,10 +454,9 @@ export const FieldRolloutView: React.FC<Props> = ({
                 <td className="py-3 px-2 text-center">
                   {totals.teams} فريق / {totals.techs} فني
                 </td>
-                <td className="py-3 px-2 text-center">—</td>
                 <td className="py-3 px-2 text-center font-mono">30 يوم (توازي)</td>
-                <td className="py-3 px-2 text-[11px] font-normal text-slate-500">
-                  التنسيق نشط مع الوزارة وبدء التواصل مع كدانة
+                <td className="py-3 px-2 text-[11px] font-normal text-slate-500" colSpan={2}>
+                  اضغط (✎) لتعديل الأعداد الإجمالية أو الفرق أو خصائص أي موقع
                 </td>
               </tr>
             </tfoot>
@@ -424,7 +464,7 @@ export const FieldRolloutView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Sub-tab 2: 5 Demo Sites */}
+      {/* Sub-tab 2: Demo Sites */}
       {subTab === 'demos' && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {demoPoints.map((pt) => {
@@ -441,7 +481,16 @@ export const FieldRolloutView: React.FC<Props> = ({
                     <span className="font-mono text-xs font-bold text-emerald-700 dark:text-emerald-400">{pt.code}</span>
                     <h4 className="font-bold text-sm text-slate-900 dark:text-white mt-0.5">{pt.name}</h4>
                   </div>
-                  <StatusBadge status={done ? 'done' : 'at_risk'} label={done ? 'مركّب ومعتمد' : 'الديمو المتبقي'} />
+                  <div className="flex items-center gap-1">
+                    <StatusBadge status={done ? 'done' : 'at_risk'} label={done ? 'مركّب ومعتمد' : 'قيد الاستكمال'} />
+                    <button
+                      onClick={() => setEditingPoint(pt)}
+                      className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
+                      title="تعديل"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
@@ -476,7 +525,7 @@ export const FieldRolloutView: React.FC<Props> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
                   >
                     <Smartphone className="w-3.5 h-3.5" />
-                    تحديث في وضع الفني
+                    فتح في وضع الفني
                   </button>
                 </div>
               </div>
@@ -494,7 +543,7 @@ export const FieldRolloutView: React.FC<Props> = ({
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="ابحث بالكود (مثل DEMO-MN-CMP-01) أو الاسم أو السيريال أو الفريق..."
+                placeholder="ابحث بالكود أو الاسم أو السيريال أو الفريق..."
                 className="w-full pr-9 pl-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
             </div>
@@ -503,7 +552,7 @@ export const FieldRolloutView: React.FC<Props> = ({
               onChange={(e) => setZoneFilter(e.target.value)}
               className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold"
             >
-              <option value="all">كل المواقع الـ 11</option>
+              <option value="all">كل المواقع ({state.zones.length})</option>
               {state.zones.map((z) => (
                 <option key={z.id} value={z.id}>
                   {z.name}
@@ -522,7 +571,7 @@ export const FieldRolloutView: React.FC<Props> = ({
                   <th className="py-2.5 px-2">قائمة الفحص</th>
                   <th className="py-2.5 px-2">سيريال القارئ / الراوتر</th>
                   <th className="py-2.5 px-2">الفريق / المشرف</th>
-                  <th className="py-2.5 px-2 text-center">إجراء</th>
+                  <th className="py-2.5 px-2 text-center">إجراءات</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -570,13 +619,33 @@ export const FieldRolloutView: React.FC<Props> = ({
                         <div className="text-[11px] text-slate-500">{pt.supervisor}</div>
                       </td>
                       <td className="py-3 px-2 text-center">
-                        <button
-                          onClick={() => onOpenInMobileApp(pt.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 font-semibold"
-                        >
-                          <Smartphone className="w-3.5 h-3.5" />
-                          فتح للفني
-                        </button>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            onClick={() => onOpenInMobileApp(pt.id)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 font-semibold"
+                          >
+                            <Smartphone className="w-3.5 h-3.5" />
+                            للفني
+                          </button>
+                          <button
+                            onClick={() => setEditingPoint(pt)}
+                            className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
+                            title="تعديل"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => {
+                              if (window.confirm(`حذف النقطة "${pt.code}"؟`)) {
+                                onMutate((s) => ({ ...s, points: s.points.filter((p) => p.id !== pt.id) }));
+                              }
+                            }}
+                            className="p-1 rounded hover:bg-rose-100 dark:hover:bg-rose-950 text-rose-500"
+                            title="حذف"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -587,7 +656,7 @@ export const FieldRolloutView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Sub-tab 4: Post-Hajj Dismantling & Reverse Logistics */}
+      {/* Sub-tab 4: Dismantling */}
       {subTab === 'dismantle' && (
         <div className="space-y-4">
           <div className="rounded-2xl bg-gradient-to-l from-slate-900 to-emerald-950 text-white p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -599,9 +668,6 @@ export const FieldRolloutView: React.FC<Props> = ({
               <h3 className="text-lg font-bold mt-1">
                 45 يومًا للفك والجرد والمطابقة وإعادة التخزين (بمحاضر رسمية وتقرير ختامي)
               </h3>
-              <p className="text-xs text-slate-300 mt-1">
-                في حال تأخر إتاحة الفك من إدارة الحشود وكدانة، تُرحّل كامل مدة الفك بنفس عدد الأيام تلقائيًا.
-              </p>
             </div>
             <div className="flex gap-3 shrink-0">
               <div className="bg-white/10 rounded-xl px-4 py-2.5 text-center">
@@ -616,11 +682,10 @@ export const FieldRolloutView: React.FC<Props> = ({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Dismantle Sites */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-amber-200 dark:border-amber-900 p-5 shadow-sm">
               <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2 mb-3">
                 <Wrench className="w-4 h-4 text-amber-600" />
-                مواقع تُفك تجهيزاتها بعد مغادرة الحجاج (4 مواقع — {totals.dismantleTarget.toLocaleString('en-US')} نقطة)
+                مواقع تُفك تجهيزاتها بعد مغادرة الحجاج ({totals.dismantleTarget.toLocaleString('en-US')} نقطة)
               </h4>
               <div className="space-y-3">
                 {state.zones
@@ -656,11 +721,10 @@ export const FieldRolloutView: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Permanent Sites */}
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200 dark:border-emerald-900 p-5 shadow-sm">
               <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2 mb-3">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                مواقع دائمة لا تُفك وتُوثّق بمحاضر إقفال (7 مواقع — {totals.permanentPts} نقطة)
+                مواقع دائمة لا تُفك وتُوثّق بمحاضر إقفال ({totals.permanentPts} نقطة)
               </h4>
               <div className="space-y-2.5">
                 {state.zones
@@ -675,7 +739,7 @@ export const FieldRolloutView: React.FC<Props> = ({
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">{z.technicalFeature}</div>
                       </div>
                       <span className="font-mono font-bold px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 shrink-0">
-                        {z.totalPoints} نقطة دائمة
+                        {z.totalPoints} نقطة
                       </span>
                     </div>
                   ))}
@@ -685,98 +749,142 @@ export const FieldRolloutView: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Add Coded Point Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <form
-            onSubmit={handleCreatePoint}
-            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 max-w-md w-full p-5 shadow-xl space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base text-slate-900 dark:text-white flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-emerald-600" />
-                تسجيل نقطة ميدانية مُرمّزة جديدة
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="text-slate-400 hover:text-slate-700 text-sm font-bold"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold mb-1">رمز النقطة (Code)</label>
-                <input
-                  required
-                  value={newCode}
-                  onChange={(e) => setNewCode(e.target.value)}
-                  placeholder="مثال: MN-CMP-045-B"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">وصف النقطة</label>
-                <input
-                  required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="مثال: مخيم 45 منى — البوابة الشمالية"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">الموقع</label>
-                <select
-                  value={newZoneId}
-                  onChange={(e) => setNewZoneId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-                >
-                  {state.zones.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block font-semibold mb-1">الفريق الميداني</label>
-                  <input
-                    value={newTeam}
-                    onChange={(e) => setNewTeam(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">المشرف</label>
-                  <input
-                    value={newSupervisor}
-                    onChange={(e) => setNewSupervisor(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold"
-              >
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
-              >
-                حفظ النقطة
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      {/* Modals */}
+      <RecordEditorModal
+        open={addingZone || Boolean(editingZone)}
+        title={editingZone ? `تعديل موقع: ${editingZone.name}` : 'إضافة موقع ميداني جديد'}
+        fields={ZONE_FIELDS}
+        initialValues={
+          editingZone
+            ? { ...editingZone }
+            : {
+                name: '',
+                enName: '',
+                category: 'camps',
+                kitType: 'camp_4port',
+                totalPoints: 50,
+                surveyedPoints: 0,
+                siteReadyPoints: 0,
+                kitReleasedPoints: 0,
+                installedPoints: 0,
+                acceptedPoints: 0,
+                dismantledPoints: 0,
+                teams: 1,
+                techsPerTeam: 4,
+                totalTechs: 4,
+                dailyRatePerTeam: 2,
+                plannedWorkDays: 25,
+                lat: 21.41,
+                lng: 39.89,
+                dismantleAfterSeason: true,
+                reuse1447Eligible: false,
+                constraint: '',
+                technicalFeature: '',
+              }
+        }
+        onClose={() => {
+          setAddingZone(false);
+          setEditingZone(null);
+        }}
+        onSave={(vals) => {
+          if (editingZone) {
+            onMutate((s) => ({
+              ...s,
+              zones: s.zones.map((z) => (z.id === editingZone.id ? ({ ...z, ...vals } as SiteZone) : z)),
+            }));
+          } else {
+            onMutate((s) => ({
+              ...s,
+              zones: [
+                ...s.zones,
+                {
+                  id: `zone-${Date.now()}`,
+                  mapX: 50,
+                  mapY: 50,
+                  ...(vals as Omit<SiteZone, 'id' | 'mapX' | 'mapY'>),
+                },
+              ],
+            }));
+          }
+        }}
+      />
+
+      <RecordEditorModal
+        open={addingPoint || Boolean(editingPoint)}
+        title={editingPoint ? `تعديل النقطة: ${editingPoint.code}` : 'إضافة نقطة ميدانية مُرمّزة'}
+        fields={pointFields}
+        initialValues={
+          editingPoint
+            ? { ...editingPoint }
+            : {
+                code: '',
+                zoneId: state.zones[0]?.id ?? 'mina-camps',
+                name: '',
+                stage: 'surveyed',
+                assignedTeam: 'فريق مكة الميداني (أ)',
+                supervisor: 'مصطفى مجدي',
+                serviceCompany: 'بانتظار التخصيص',
+                readerSerial: '',
+                cameraSerial: '',
+                routerSerial: '',
+                simNumber: '',
+                gpsLat: 21.4133,
+                gpsLng: 39.8933,
+                isDemo: false,
+                notes: '',
+              }
+        }
+        onClose={() => {
+          setAddingPoint(false);
+          setEditingPoint(null);
+        }}
+        onSave={(vals) => {
+          if (editingPoint) {
+            onMutate((s) => ({
+              ...s,
+              points: s.points.map((p) =>
+                p.id === editingPoint.id
+                  ? ({ ...p, ...vals, updatedAt: new Date().toISOString() } as FieldPoint)
+                  : p
+              ),
+            }));
+          } else {
+            const created: FieldPoint = {
+              id: `pt-${Date.now()}`,
+              switchSerial: '',
+              solarKitSerial: '',
+              ledSerial: '',
+              rfidAccuracy: null,
+              aiCountAccuracy: null,
+              checklist: {
+                permitApproved: false,
+                frameHandoverSigned: false,
+                powerOrSolarReady: false,
+                readerMounted: false,
+                cameraCalibrated: false,
+                networkConnected: false,
+                nusukPlatformVerified: false,
+                serviceCompanyHandover: false,
+              },
+              updatedAt: new Date().toISOString(),
+              updatedBy: String(vals.supervisor || 'مدير المشروع'),
+              ...(vals as Omit<
+                FieldPoint,
+                | 'id'
+                | 'switchSerial'
+                | 'solarKitSerial'
+                | 'ledSerial'
+                | 'rfidAccuracy'
+                | 'aiCountAccuracy'
+                | 'checklist'
+                | 'updatedAt'
+                | 'updatedBy'
+              >),
+            };
+            onMutate((s) => ({ ...s, points: [created, ...s.points] }));
+          }
+        }}
+      />
     </div>
   );
 };
