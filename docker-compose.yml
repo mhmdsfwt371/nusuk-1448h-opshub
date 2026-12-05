@@ -1,0 +1,11 @@
+services:
+  nusuk-opshub:
+    build: .
+    container_name: afaqy-nusuk-1448h-opshub
+    restart: unless-stopped
+    ports:
+      - "4480:4480"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - PORT=4480
