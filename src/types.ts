@@ -1,5 +1,19 @@
 export type RoleMode = 'executive' | 'pm' | 'field' | 'mobile_tech' | 'qa_tech';
 
+export type DesignMode = 'royal' | 'warroom' | 'glass' | 'story';
+export type AccentPalette = 'emerald' | 'sapphire' | 'gold' | 'violet';
+
+export type SimpleNavTab = 'overview' | 'tasks_survey' | 'execution' | 'meetings' | 'sync';
+export type ExecutionSubTab =
+  | 'schedule'
+  | 'field'
+  | 'map'
+  | 'mobile'
+  | 'procurement'
+  | 'assets'
+  | 'operations'
+  | 'governance';
+
 export type NavTab =
   | 'dashboard'
   | 'portal_tasks'
@@ -455,11 +469,13 @@ export interface GitHubSyncConfig {
   oneDriveTasksPath?: string;
   portalEmail?: string;
   geminiApiKey?: string;
+  autoPullOnStart?: boolean;
 }
 
 export interface ProjectState {
   version: string;
   lastUpdated: string;
+  lastUpdatedBy?: string;
   projectTitle: string;
   season: string;
   ministryFilesPrepared: number;

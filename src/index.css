@@ -2,6 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+[data-accent='emerald'] {
+  --accent-primary: #059669;
+  --accent-strong: #047857;
+  --accent-soft: rgba(16, 185, 129, 0.14);
+  --accent-glow: rgba(16, 185, 129, 0.35);
+}
+
+[data-accent='sapphire'] {
+  --accent-primary: #0284c7;
+  --accent-strong: #0369a1;
+  --accent-soft: rgba(14, 165, 233, 0.14);
+  --accent-glow: rgba(14, 165, 233, 0.35);
+}
+
+[data-accent='gold'] {
+  --accent-primary: #d97706;
+  --accent-strong: #b45309;
+  --accent-soft: rgba(245, 158, 11, 0.16);
+  --accent-glow: rgba(245, 158, 11, 0.38);
+}
+
+[data-accent='violet'] {
+  --accent-primary: #7c3aed;
+  --accent-strong: #6d28d9;
+  --accent-soft: rgba(139, 92, 246, 0.15);
+  --accent-glow: rgba(139, 92, 246, 0.36);
+}
+
 @layer base {
   html {
     font-family: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
@@ -22,11 +51,92 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(16, 185, 129, 0.35);
+  background: var(--accent-glow);
   border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(16, 185, 129, 0.65);
+
+/* Accent helper classes */
+.accent-bg {
+  background-color: var(--accent-primary);
+}
+.accent-bg-strong {
+  background-color: var(--accent-strong);
+}
+.accent-soft-bg {
+  background-color: var(--accent-soft);
+}
+.accent-text {
+  color: var(--accent-primary);
+}
+.accent-border {
+  border-color: var(--accent-glow);
+}
+
+/* Design 1: Royal Executive */
+.canvas-royal {
+  background: radial-gradient(circle at top right, var(--accent-soft), transparent 45%), #f8faf9;
+}
+.dark .canvas-royal {
+  background: radial-gradient(circle at top right, var(--accent-soft), transparent 45%), #090e17;
+}
+
+/* Design 2: Cyber War-Room HUD */
+.canvas-warroom {
+  background-color: #050914;
+  background-image:
+    radial-gradient(circle at 18% 12%, var(--accent-soft), transparent 40%),
+    linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 36px 36px, 36px 36px;
+}
+
+.warroom-tile {
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  backdrop-filter: blur(12px);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.warroom-tile:hover {
+  border-color: var(--accent-glow);
+  box-shadow: 0 0 28px -8px var(--accent-glow);
+  transform: translateY(-2px);
+}
+
+/* Design 3: Modern Frosted Glass */
+.canvas-glass {
+  background:
+    radial-gradient(at 15% 10%, rgba(16, 185, 129, 0.18), transparent 45%),
+    radial-gradient(at 85% 15%, rgba(14, 165, 233, 0.16), transparent 45%),
+    radial-gradient(at 50% 90%, rgba(245, 158, 11, 0.12), transparent 50%),
+    #eef4f6;
+}
+.dark .canvas-glass {
+  background:
+    radial-gradient(at 15% 10%, rgba(16, 185, 129, 0.22), transparent 45%),
+    radial-gradient(at 85% 15%, rgba(56, 189, 248, 0.16), transparent 45%),
+    radial-gradient(at 50% 90%, rgba(139, 92, 246, 0.14), transparent 50%),
+    #07101f;
+}
+
+.glass-surface {
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12);
+}
+.dark .glass-surface {
+  background: rgba(15, 23, 42, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 16px 36px -12px rgba(2, 6, 23, 0.6);
+}
+
+/* Design 4: Boardroom Story Slides */
+.canvas-story {
+  background: #ffffff;
+}
+.dark .canvas-story {
+  background: #0a0f1a;
 }
 
 /* Smooth Live Operations Marquee Ticker */
@@ -42,17 +152,16 @@
 .animate-ticker {
   display: inline-block;
   white-space: nowrap;
-  animation: tickerScroll 38s linear infinite;
+  animation: tickerScroll 36s linear infinite;
 }
 .animate-ticker:hover {
   animation-play-state: paused;
 }
 
-/* Subtle luxury glow & card entrance */
 @keyframes fadeSlideUp {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -64,12 +173,6 @@
   animation: fadeSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.command-glass {
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(6, 78, 59, 0.85));
-  backdrop-filter: blur(16px);
-}
-
-/* Print Styles for Executive Ministry Briefing */
 @media print {
   .no-print {
     display: none !important;
@@ -77,8 +180,5 @@
   body {
     background: #ffffff !important;
     color: #0f172a !important;
-  }
-  .print-break {
-    page-break-before: always;
   }
 }

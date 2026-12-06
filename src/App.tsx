@@ -8,32 +8,38 @@ import {
   CloudLightning,
   CloudUpload,
   Cpu,
+  Layers,
   LayoutDashboard,
   Map,
   Menu,
-  MonitorDown,
   Moon,
   Package,
-  PanelRightClose,
-  PanelRightOpen,
+  Palette,
+  Presentation,
+  Radio,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Sun,
   Truck,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { INITIAL_PROJECT_STATE } from './data/seedData';
 import {
+  AccentPalette,
   AssetItem,
+  DesignMode,
+  ExecutionSubTab,
   FieldPoint,
   GitHubSyncConfig,
   IncidentTicket,
-  NavTab,
   ProjectState,
-  RoleMode,
+  SimpleNavTab,
 } from './types';
-import { ExecutiveDashboard } from './components/ExecutiveDashboard';
+import { OverviewStudio } from './components/OverviewStudio';
 import { PortalAndTasksView } from './components/PortalAndTasksView';
+import { ShokryQuickUpdatePanel } from './components/ShokryQuickUpdatePanel';
 import { MeetingCopilotView } from './components/MeetingCopilotView';
 import { ScheduleGanttView } from './components/ScheduleGanttView';
 import { FieldRolloutView } from './components/FieldRolloutView';
@@ -48,56 +54,52 @@ import { pullStateFromGitHub, pushStateToGitHub } from './utils/githubSync';
 
 const STORAGE_KEY = 'afaqy_nusuk_1448h_opshub_state_v3';
 const SYNC_KEY = 'afaqy_nusuk_1448h_sync_cfg_v2';
+const PREF_KEY = 'afaqy_nusuk_1448h_ui_prefs_v4';
 const DEFAULT_ONEDRIVE_PATH =
   'C:\\Users\\Safwat\\OneDrive - AFAQY\\Mina-Project\\Nusuk Readers 1448\\المهام - 18-10-2026 (4).xlsx';
 
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
-}
-
-const ROLE_OPTIONS: { id: RoleMode; label: string; defaultTab: NavTab; person: string }[] = [
-  { id: 'pm', label: 'مدير المشروع (الكل)', defaultTab: 'dashboard', person: 'محمد صفوت' },
-  { id: 'executive', label: 'العرض التنفيذي والوزارة', defaultTab: 'dashboard', person: 'محمد شعراوي / الوزارة' },
-  { id: 'field', label: 'قيادة الميدان (40 فريقًا)', defaultTab: 'field', person: 'محمد شكري / مصطفى مجدي' },
-  { id: 'mobile_tech', label: 'تطبيق الفني الميداني', defaultTab: 'mobile', person: 'فريق مكة الميداني' },
-  { id: 'qa_tech', label: 'البرمجيات والربط (QA)', defaultTab: 'operations', person: 'سيد لاشين' },
-];
-
-const NAV_GROUPS: {
-  groupTitle: string;
-  items: { id: NavTab; label: string; short: string; icon: React.FC<{ className?: string }>; highlight?: boolean }[];
+const MAIN_NAV: {
+  id: SimpleNavTab;
+  label: string;
+  short: string;
+  icon: React.FC<{ className?: string }>;
 }[] = [
-  {
-    groupTitle: 'العرض التنفيذي والاجتماعات',
-    items: [
-      { id: 'dashboard', label: 'لوحة القيادة الحية (العرض)', short: 'القيادة', icon: LayoutDashboard },
-      { id: 'portal_tasks', label: 'بوابة المسح وشيت المهام (81)', short: 'المهام', icon: CloudLightning },
-      { id: 'meetings', label: 'مساعد اجتماعات الأحد والأربعاء', short: 'الاجتماعات', icon: Bot, highlight: true },
-    ],
-  },
-  {
-    groupTitle: 'التخطيط والتنفيذ الميداني',
-    items: [
-      { id: 'schedule', label: 'الجدول الزمني والمسار الحرج', short: 'الجدول P6', icon: CalendarRange },
-      { id: 'field', label: 'المواقع الـ 11 والفرق', short: 'المواقع', icon: Package },
-      { id: 'map', label: 'خريطة المشاعر التفاعلية', short: 'الخريطة', icon: Map },
-      { id: 'mobile', label: 'تطبيق الفني الميداني', short: 'الفني', icon: Smartphone },
-    ],
-  },
-  {
-    groupTitle: 'التوريد والتشغيل والحوكمة',
-    items: [
-      { id: 'procurement', label: 'المشتريات وتوريد الأجهزة', short: 'التوريد', icon: Truck },
-      { id: 'assets', label: 'سجل الأصول التقنية CMDB', short: 'الأصول', icon: Cpu },
-      { id: 'operations', label: 'غرفة العمليات وبلاغات SLA', short: 'العمليات', icon: Activity },
-      { id: 'governance', label: 'الفريق والتدرج الشهري والمخاطر', short: 'الحوكمة', icon: ShieldCheck },
-      { id: 'sync', label: 'Excel الشامل ومزامنة GitHub', short: 'مزامنة', icon: CloudCog },
-    ],
-  },
+  { id: 'overview', label: 'النظرة العامة', short: 'الرئيسية', icon: LayoutDashboard },
+  { id: 'tasks_survey', label: 'المسح والمهام (81)', short: 'المهام', icon: CloudLightning },
+  { id: 'execution', label: 'التنفيذ والتوريد', short: 'التنفيذ', icon: Layers },
+  { id: 'meetings', label: 'اجتماع الأحد والأربعاء', short: 'الاجتماعات', icon: Bot },
+  { id: 'sync', label: 'المزامنة والفريق', short: 'المزامنة', icon: CloudCog },
 ];
 
-const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
+const EXECUTION_SUBS: { id: ExecutionSubTab; label: string; icon: React.FC<{ className?: string }> }[] = [
+  { id: 'schedule', label: 'الجدول P6', icon: CalendarRange },
+  { id: 'field', label: 'المواقع الـ 11', icon: Package },
+  { id: 'map', label: 'خريطة المشاعر', icon: Map },
+  { id: 'mobile', label: 'تطبيق الفني', icon: Smartphone },
+  { id: 'procurement', label: 'التوريد', icon: Truck },
+  { id: 'assets', label: 'الأصول CMDB', icon: Cpu },
+  { id: 'operations', label: 'العمليات SLA', icon: Activity },
+  { id: 'governance', label: 'الفريق والمخاطر', icon: ShieldCheck },
+];
+
+const DESIGN_MODES: {
+  id: DesignMode;
+  label: string;
+  desc: string;
+  icon: React.FC<{ className?: string }>;
+}[] = [
+  { id: 'royal', label: 'ملكي تنفيذي', desc: 'بطاقات قابلة للفتح وهادئ', icon: LayoutDashboard },
+  { id: 'warroom', label: 'غرفة عمليات', desc: 'داكن حي + Bento + TV Mode', icon: Radio },
+  { id: 'glass', label: 'زجاجي عصري', desc: 'شريط عائم + تركيز بدون زحام', icon: Sparkles },
+  { id: 'story', label: 'عرض شرائح', desc: '5 شرائح تفاعلية للاجتماعات', icon: Presentation },
+];
+
+const ACCENTS: { id: AccentPalette; label: string; swatch: string }[] = [
+  { id: 'emerald', label: 'زمردي نُسُك', swatch: '#059669' },
+  { id: 'sapphire', label: 'أزرق تنفيذي', swatch: '#0284c7' },
+  { id: 'gold', label: 'ذهبي ملكي', swatch: '#d97706' },
+  { id: 'violet', label: 'بنفسجي عصري', swatch: '#7c3aed' },
+];
 
 function loadInitialState(): ProjectState {
   try {
@@ -109,7 +111,7 @@ function loadInitialState(): ProjectState {
       }
     }
   } catch {
-    // fallback to seed
+    // fallback
   }
   return INITIAL_PROJECT_STATE;
 }
@@ -134,55 +136,68 @@ function loadSyncConfig(): GitHubSyncConfig {
     oneDriveTasksPath: DEFAULT_ONEDRIVE_PATH,
     portalEmail: 'mohammed.safwat@afaqy.com',
     geminiApiKey: '',
+    autoPullOnStart: false,
   };
 }
 
+function loadUiPrefs(): { designMode: DesignMode; accent: AccentPalette; darkMode: boolean } {
+  try {
+    const raw = localStorage.getItem(PREF_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  return { designMode: 'royal', accent: 'emerald', darkMode: false };
+}
+
 export default function App() {
+  const initialPrefs = loadUiPrefs();
   const [state, setState] = useState<ProjectState>(loadInitialState);
   const [syncConfig, setSyncConfig] = useState<GitHubSyncConfig>(loadSyncConfig);
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
-  const [role, setRole] = useState<RoleMode>('pm');
-  const [darkMode, setDarkMode] = useState<boolean>(true);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<SimpleNavTab>('overview');
+  const [tasksSubMode, setTasksSubMode] = useState<'shokry' | 'portal_full'>('shokry');
+  const [execSubTab, setExecSubTab] = useState<ExecutionSubTab>('schedule');
+  const [designMode, setDesignMode] = useState<DesignMode>(initialPrefs.designMode);
+  const [accent, setAccent] = useState<AccentPalette>(initialPrefs.accent);
+  const [darkMode, setDarkMode] = useState<boolean>(initialPrefs.darkMode);
+  const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedMobilePointId, setSelectedMobilePointId] = useState<string | null>(null);
   const [opsInitialSubTab, setOpsInitialSubTab] = useState<'tickets' | 'camp_control' | 'trials'>('tickets');
   const [quickSyncMsg, setQuickSyncMsg] = useState<string | null>(null);
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
-  useEffect(() => {
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
-
+  // Persist state, sync config, and UI preferences
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch {
-      // ignore quota error
-    }
+    } catch {}
   }, [state]);
 
   useEffect(() => {
     try {
       localStorage.setItem(SYNC_KEY, JSON.stringify(syncConfig));
-    } catch {
-      // ignore
-    }
+    } catch {}
   }, [syncConfig]);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
-  }, [darkMode]);
+    try {
+      localStorage.setItem(PREF_KEY, JSON.stringify({ designMode, accent, darkMode }));
+    } catch {}
+  }, [designMode, accent, darkMode]);
 
-  const mutate = (updater: (prev: ProjectState) => ProjectState) => {
+  // Apply dark mode + accent CSS variables to document root
+  const effectiveDark = designMode === 'warroom' ? true : darkMode;
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', effectiveDark);
+    document.documentElement.setAttribute('data-accent', accent);
+    document.documentElement.setAttribute('data-design', designMode);
+  }, [effectiveDark, accent, designMode]);
+
+  const mutate = (updater: (prev: ProjectState) => ProjectState, updatedBy?: string) => {
     setState((prev) => ({
       ...updater(prev),
       lastUpdated: new Date().toISOString(),
+      lastUpdatedBy: updatedBy || prev.lastUpdatedBy || syncConfig.authorName || 'محمد صفوت',
     }));
   };
 
@@ -190,14 +205,8 @@ export default function App() {
     mutate((s) => {
       const oldPt = s.points.find((p) => p.id === updated.id);
       const nextPoints = s.points.map((p) => (p.id === updated.id ? updated : p));
-
       const nextAssets = [...s.assets];
-      const ensureAsset = (
-        serial: string,
-        category: AssetItem['category'],
-        model: string,
-        simOrMac = ''
-      ) => {
+      const ensureAsset = (serial: string, category: AssetItem['category'], model: string, simOrMac = '') => {
         if (!serial.trim()) return;
         const idx = nextAssets.findIndex((a) => a.serialNumber.toUpperCase() === serial.trim().toUpperCase());
         const status: AssetItem['status'] =
@@ -220,7 +229,7 @@ export default function App() {
             serialNumber: serial.trim().toUpperCase(),
             category,
             model,
-            batchRef: 'مسجل ميدانيًا عبر تطبيق الفني',
+            batchRef: 'مسجل ميدانيًا',
             status,
             reusedFrom1447H: serial.includes('1447'),
             assignedPointCode: updated.code,
@@ -230,19 +239,17 @@ export default function App() {
           });
         }
       };
-
       ensureAsset(updated.readerSerial, 'RFID Reader 4-Port', 'Seiko UHF Reader');
       ensureAsset(updated.cameraSerial, 'AI Counting Camera', 'Milesight AI Camera');
       ensureAsset(updated.routerSerial, 'Industrial Router UR32', 'Milesight UR32 4G LTE', updated.simNumber);
       ensureAsset(updated.solarKitSerial, 'Solar Kit 400W', '400W Solar + 200Ah + MPPT');
 
-      const isInstalledStage = (st?: string) => st === 'installed' || st === 'accepted' || st === 'operational';
-      const isAcceptedStage = (st?: string) => st === 'accepted' || st === 'operational';
-
+      const isInst = (st?: string) => st === 'installed' || st === 'accepted' || st === 'operational';
+      const isAcc = (st?: string) => st === 'accepted' || st === 'operational';
       let nextZones = s.zones;
       if (oldPt) {
-        const instDelta = (isInstalledStage(updated.stage) ? 1 : 0) - (isInstalledStage(oldPt.stage) ? 1 : 0);
-        const accDelta = (isAcceptedStage(updated.stage) ? 1 : 0) - (isAcceptedStage(oldPt.stage) ? 1 : 0);
+        const instDelta = (isInst(updated.stage) ? 1 : 0) - (isInst(oldPt.stage) ? 1 : 0);
+        const accDelta = (isAcc(updated.stage) ? 1 : 0) - (isAcc(oldPt.stage) ? 1 : 0);
         if (instDelta !== 0 || accDelta !== 0) {
           nextZones = s.zones.map((z) =>
             z.id === updated.zoneId
@@ -255,33 +262,25 @@ export default function App() {
           );
         }
       }
-
       return { ...s, points: nextPoints, assets: nextAssets, zones: nextZones };
-    });
+    }, 'فريق الميدان');
   };
 
   const raiseTicketFromAsset = (asset: AssetItem) => {
     const newTicket: IncidentTicket = {
       id: `INC-1448-${String(state.tickets.length + 1).padStart(3, '0')}`,
-      title: `عطل / فحص عاجل للأصل ${asset.category} (${asset.serialNumber})`,
+      title: `فحص عاجل للأصل ${asset.category} (${asset.serialNumber})`,
       pointCode: asset.assignedPointCode || 'WAREHOUSE-HQ',
       zoneId: 'mina-camps',
       assetSerial: asset.serialNumber,
-      pipeline:
-        asset.category.includes('Gateway') || asset.category.includes('Sensor')
-          ? 'Environmental IoT'
-          : asset.category.includes('Router') || asset.category.includes('Switch')
-          ? 'Network & SIM'
-          : asset.category.includes('Solar')
-          ? 'Power & Solar'
-          : 'RFID & Counting',
+      pipeline: 'RFID & Counting',
       severity: 'P1',
       slaMinutes: 30,
       elapsedMinutes: 0,
-      assignedTo: 'مصطفى مجدي (فريق مكة الميداني)',
+      assignedTo: 'مصطفى مجدي',
       status: 'open',
       createdAt: new Date().toISOString(),
-      resolutionNotes: `تم رفع البلاغ مباشرة من سجل الأصول CMDB للأصل ${asset.serialNumber}.`,
+      resolutionNotes: `مرفوع من سجل الأصول ${asset.serialNumber}`,
     };
     mutate((s) => ({
       ...s,
@@ -289,11 +288,12 @@ export default function App() {
       tickets: [newTicket, ...s.tickets],
     }));
     setOpsInitialSubTab('tickets');
-    setActiveTab('operations');
+    setExecSubTab('operations');
+    setActiveTab('execution');
   };
 
   const handleQuickPull = async () => {
-    if (!syncConfig.token && !syncConfig.owner) {
+    if (!syncConfig.owner) {
       setActiveTab('sync');
       return;
     }
@@ -301,7 +301,7 @@ export default function App() {
       const { state: pulled, sha } = await pullStateFromGitHub(syncConfig);
       setState({ ...pulled, lastUpdated: new Date().toISOString() });
       setSyncConfig((p) => ({ ...p, lastSyncedAt: new Date().toISOString(), lastSyncedSha: sha }));
-      setQuickSyncMsg('✓ تم سحب أحدث نسخة من GitHub');
+      setQuickSyncMsg('✓ تم سحب أحدث تحديثات الفريق من GitHub');
       setTimeout(() => setQuickSyncMsg(null), 3500);
     } catch {
       setActiveTab('sync');
@@ -316,124 +316,99 @@ export default function App() {
     try {
       const { syncedAt, newSha } = await pushStateToGitHub(syncConfig, state);
       setSyncConfig((p) => ({ ...p, lastSyncedAt: syncedAt, lastSyncedSha: newSha }));
-      setQuickSyncMsg('✓ تم حفظ ورفع التحديث على GitHub');
+      setQuickSyncMsg('✓ تم رفع التحديث بنجاح لباقي الفريق');
       setTimeout(() => setQuickSyncMsg(null), 3500);
     } catch {
       setActiveTab('sync');
     }
   };
 
-  const handleRoleChange = (nextRole: RoleMode) => {
-    setRole(nextRole);
-    const meta = ROLE_OPTIONS.find((r) => r.id === nextRole);
-    if (meta) setActiveTab(meta.defaultTab);
+  const openShokryMode = () => {
+    setTasksSubMode('shokry');
+    setActiveTab('tasks_survey');
   };
 
-  const openPointInMobile = (pointId: string) => {
-    setSelectedMobilePointId(pointId);
-    setActiveTab('mobile');
-  };
-
-  const openTicketCount = state.tickets.filter((t) => t.status !== 'resolved').length;
-  const activeRoleMeta = ROLE_OPTIONS.find((r) => r.id === role)!;
+  const showSidebar = designMode === 'royal' || designMode === 'warroom';
+  const showFloatingDock = designMode === 'glass';
+  const canvasClass =
+    designMode === 'warroom'
+      ? 'canvas-warroom text-slate-100'
+      : designMode === 'glass'
+      ? 'canvas-glass text-slate-900 dark:text-slate-100'
+      : designMode === 'story'
+      ? 'canvas-story text-slate-900 dark:text-slate-100'
+      : 'canvas-royal text-slate-900 dark:text-slate-100';
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      {/* Grouped, Crystal-Clear Collapsible Desktop Sidebar */}
-      <aside
-        className={`hidden lg:flex flex-col shrink-0 bg-slate-900 text-slate-100 border-l border-slate-800/80 sticky top-0 h-screen transition-all duration-300 no-print ${
-          sidebarCollapsed ? 'w-20' : 'w-68'
-        }`}
-      >
-        <div className="p-4 border-b border-slate-800 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-800 flex items-center justify-center font-black text-white text-lg shadow-lg shrink-0">
+    <div className={`min-h-screen flex ${canvasClass} transition-colors duration-300`}>
+      {/* Ultra-Simple 5-Item Sidebar (Only shown in Royal & War-Room designs!) */}
+      {showSidebar && (
+        <aside
+          className={`hidden lg:flex flex-col w-60 shrink-0 sticky top-0 h-screen no-print border-l transition-colors ${
+            designMode === 'warroom'
+              ? 'bg-slate-950/95 border-slate-800 text-slate-100'
+              : 'bg-white/95 dark:bg-slate-900/95 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100'
+          }`}
+        >
+          <div className="p-4 border-b border-slate-200/70 dark:border-slate-800 flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl accent-bg flex items-center justify-center font-black text-white text-base shadow-md shrink-0">
               ن
             </div>
-            {!sidebarCollapsed && (
-              <div className="truncate">
-                <h1 className="font-extrabold text-sm leading-tight text-white">Nusuk OpsHub 1448H</h1>
-                <p className="text-[11px] text-gold-400 font-semibold">أفاقي لتقنية المعلومات · v3.0</p>
-              </div>
-            )}
-          </div>
-          <button
-            onClick={() => setSidebarCollapsed((c) => !c)}
-            className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white shrink-0"
-            title={sidebarCollapsed ? 'توسيع القائمة الجانبية' : 'طي القائمة الجانبية لتكبير مساحة العرض'}
-          >
-            {sidebarCollapsed ? <PanelRightOpen className="w-4 h-4" /> : <PanelRightClose className="w-4 h-4" />}
-          </button>
-        </div>
-
-        <nav className="flex-1 p-2.5 space-y-4 overflow-y-auto">
-          {NAV_GROUPS.map((grp) => (
-            <div key={grp.groupTitle} className="space-y-1">
-              {!sidebarCollapsed && (
-                <div className="px-3 py-1 text-[10px] font-bold tracking-wide text-slate-400/90 uppercase">
-                  {grp.groupTitle}
-                </div>
-              )}
-              {grp.items.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => setActiveTab(item.id)}
-                    title={sidebarCollapsed ? item.label : undefined}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                      active
-                        ? 'bg-gradient-to-l from-emerald-600 to-emerald-700 text-white shadow-md shadow-emerald-950/50'
-                        : item.highlight
-                        ? 'bg-gold-500/10 text-gold-400 border border-gold-500/25 hover:bg-gold-500/20'
-                        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                    }`}
-                  >
-                    <span className={`flex items-center gap-2.5 ${sidebarCollapsed ? 'mx-auto' : ''}`}>
-                      <Icon className="w-4 h-4 shrink-0" />
-                      {!sidebarCollapsed && <span>{item.label}</span>}
-                    </span>
-                    {!sidebarCollapsed && item.id === 'operations' && openTicketCount > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-mono">
-                        {openTicketCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-
-        {!sidebarCollapsed && (
-          <div className="p-3.5 border-t border-slate-800 text-[11px] text-slate-400 space-y-1">
-            <div className="flex items-center justify-between">
-              <span>المسؤول النشط:</span>
-              <span className="text-emerald-400 font-bold">{activeRoleMeta.person}</span>
-            </div>
-            <div className="text-[10px] text-slate-500">
-              مربوط مع survey.nusukcard.net + OneDrive + GitHub
+            <div className="truncate">
+              <div className="font-black text-sm leading-tight">Nusuk OpsHub</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">حج 1448هـ · مبسّط v4.0</div>
             </div>
           </div>
-        )}
-      </aside>
+
+          <nav className="flex-1 p-3 space-y-1.5">
+            {MAIN_NAV.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl text-xs font-extrabold transition-all ${
+                    active
+                      ? 'accent-bg text-white shadow-md'
+                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Quick Shokry Shortcut */}
+          <div className="p-3 border-t border-slate-200/70 dark:border-slate-800 space-y-2">
+            <button
+              onClick={openShokryMode}
+              className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-xs font-extrabold transition"
+            >
+              <UserCheck className="w-4 h-4" />
+              تحديث شكري السريع
+            </button>
+            <div className="text-[10px] text-center text-slate-400">
+              آخر تعديل: {state.lastUpdatedBy || 'محمد صفوت'}
+            </div>
+          </div>
+        </aside>
+      )}
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex no-print">
-          <div className="w-72 bg-slate-900 text-white p-4 flex flex-col h-full shadow-2xl">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-              <div>
-                <div className="font-bold text-sm">Nusuk OpsHub 1448H</div>
-                <div className="text-[11px] text-gold-400">أفاقي لتقنية المعلومات</div>
-              </div>
+          <div className="w-64 bg-slate-900 text-white p-4 flex flex-col h-full shadow-2xl">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="font-black text-sm">Nusuk OpsHub 1448H</div>
               <button onClick={() => setMobileMenuOpen(false)} className="p-1 text-slate-300">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex-1 py-3 space-y-1 overflow-y-auto">
-              {ALL_NAV_ITEMS.map((item) => {
+            <div className="flex-1 py-3 space-y-1.5">
+              {MAIN_NAV.map((item) => {
                 const Icon = item.icon;
                 return (
                   <button
@@ -442,8 +417,8 @@ export default function App() {
                       setActiveTab(item.id);
                       setMobileMenuOpen(false);
                     }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold ${
-                      activeTab === item.id ? 'bg-emerald-700 text-white' : 'text-slate-300 hover:bg-slate-800'
+                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold ${
+                      activeTab === item.id ? 'accent-bg text-white' : 'text-slate-300 hover:bg-slate-800'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -457,155 +432,324 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content Area */}
+      {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 no-print">
-          <div className="flex items-center gap-3">
+        {/* Clean Minimal Top Bar with Live 4-Design & Theme Switcher */}
+        <header
+          className={`sticky top-0 z-30 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2 flex-wrap no-print border-b ${
+            designMode === 'glass'
+              ? 'glass-surface border-white/40 dark:border-white/10'
+              : designMode === 'warroom'
+              ? 'bg-slate-950/90 backdrop-blur-md border-slate-800'
+              : 'bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-slate-200 dark:border-slate-800'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
             <button
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+              className="lg:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800"
               aria-label="القائمة"
             >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="hidden sm:block">
-              <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                {ALL_NAV_ITEMS.find((n) => n.id === activeTab)?.label}
-              </div>
-              <div className="text-[11px] text-slate-500">
-                {quickSyncMsg ?? 'حفظ تلقائي نشط · جاهز للعرض التنفيذي واجتماعات الأحد والأربعاء'}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap justify-end">
-            <button
-              onClick={() => setActiveTab('meetings')}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-700 dark:text-gold-400 text-xs font-extrabold transition"
-            >
-              <Bot className="w-3.5 h-3.5" />
-              اجتماع الأحد / الأربعاء
+              <Menu className="w-4 h-4" />
             </button>
 
-            {installPrompt && (
-              <button
-                onClick={async () => {
-                  await installPrompt.prompt();
-                  setInstallPrompt(null);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold-500 hover:bg-gold-600 text-slate-950 text-xs font-extrabold shadow-sm"
-              >
-                <MonitorDown className="w-3.5 h-3.5" />
-                تثبيت على الديسكتوب
-              </button>
+            {!showSidebar && (
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl accent-bg flex items-center justify-center font-black text-white text-sm">
+                  ن
+                </div>
+                <span className="font-black text-sm hidden sm:inline">Nusuk OpsHub</span>
+              </div>
             )}
 
-            <div className="hidden md:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800 text-[11px] font-bold">
+            {/* In Story mode, show crisp top nav pills so there's zero sidebar clutter */}
+            {designMode === 'story' && (
+              <div className="hidden md:flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                {MAIN_NAV.map((item) => (
+                  <button
+                    key={item.id}
+                    onClick={() => setActiveTab(item.id)}
+                    className={`px-3 py-1 rounded-lg text-xs font-bold transition ${
+                      activeTab === item.id ? 'accent-bg text-white' : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    {item.short}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {quickSyncMsg && (
+              <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold">
+                {quickSyncMsg}
+              </span>
+            )}
+          </div>
+
+          {/* Right Controls: 4-Design Live Switcher + Color Accent + Pull/Push */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Instant 4-Design Pill Switcher */}
+            <div className="hidden xl:inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
+              {DESIGN_MODES.map((dm) => {
+                const Icon = dm.icon;
+                const active = designMode === dm.id;
+                return (
+                  <button
+                    key={dm.id}
+                    onClick={() => setDesignMode(dm.id)}
+                    title={dm.desc}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition ${
+                      active
+                        ? 'accent-bg text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {dm.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Compact Theme & Design Popover Button (Works on all screen sizes!) */}
+            <div className="relative">
+              <button
+                onClick={() => setThemePickerOpen((o) => !o)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-extrabold hover:border-emerald-500 transition"
+                title="تغيير التصميم والثيم والألوان"
+              >
+                <Palette className="w-3.5 h-3.5 accent-text" />
+                <span>التصاميم والثيمات</span>
+              </button>
+
+              {themePickerOpen && (
+                <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 space-y-4 z-50 animate-enter">
+                  <div>
+                    <div className="text-[11px] font-black text-slate-500 mb-2">اختر التصميم والتفاعل (4 أنماط):</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {DESIGN_MODES.map((dm) => {
+                        const Icon = dm.icon;
+                        const active = designMode === dm.id;
+                        return (
+                          <button
+                            key={dm.id}
+                            onClick={() => {
+                              setDesignMode(dm.id);
+                              setThemePickerOpen(false);
+                            }}
+                            className={`p-2.5 rounded-xl border text-right transition ${
+                              active
+                                ? 'accent-bg text-white border-transparent shadow-sm'
+                                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 text-xs font-black">
+                              <Icon className="w-3.5 h-3.5" /> {dm.label}
+                            </div>
+                            <div className={`text-[10px] mt-0.5 ${active ? 'text-white/85' : 'text-slate-500'}`}>
+                              {dm.desc}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="text-[11px] font-black text-slate-500 mb-2">لون الهوية (الثيم):</div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {ACCENTS.map((ac) => (
+                        <button
+                          key={ac.id}
+                          onClick={() => setAccent(ac.id)}
+                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-xs font-bold ${
+                            accent === ac.id
+                              ? 'border-slate-900 dark:border-white bg-slate-100 dark:bg-slate-800'
+                              : 'border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ background: ac.swatch }} />
+                          <span>{ac.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Quick GitHub Pull/Push */}
+            <div className="hidden sm:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800 text-[11px] font-bold">
               <button
                 onClick={handleQuickPull}
-                className="px-2.5 py-1.5 hover:bg-slate-200/70 dark:hover:bg-slate-700 inline-flex items-center gap-1 text-slate-700 dark:text-slate-200"
-                title="سحب أحدث بيانات من مستودع GitHub"
+                className="px-2.5 py-1.5 hover:bg-slate-200/70 dark:hover:bg-slate-700 inline-flex items-center gap-1"
+                title="سحب أحدث تعديلات شكري والفريق من GitHub"
               >
-                <CloudDownload className="w-3.5 h-3.5 text-sky-500" />
-                Pull
+                <CloudDownload className="w-3.5 h-3.5 text-sky-500" /> Pull
               </button>
               <span className="w-px h-4 bg-slate-200 dark:bg-slate-700" />
               <button
                 onClick={handleQuickPush}
-                className="px-2.5 py-1.5 hover:bg-emerald-600 hover:text-white inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 transition-colors"
-                title="حفظ ورفع تعديلاتك على مستودع GitHub"
+                className="px-2.5 py-1.5 hover:bg-emerald-600 hover:text-white inline-flex items-center gap-1 accent-text"
+                title="رفع تعديلاتك للفريق على GitHub"
               >
-                <CloudUpload className="w-3.5 h-3.5" />
-                Push
+                <CloudUpload className="w-3.5 h-3.5" /> Push
               </button>
             </div>
 
-            <select
-              value={role}
-              onChange={(e) => handleRoleChange(e.target.value as RoleMode)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100"
-              aria-label="تبديل الدور"
-            >
-              {ROLE_OPTIONS.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-
-            <button
-              onClick={() => setDarkMode((d) => !d)}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-amber-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
-              title={darkMode ? 'التحويل للوضع النهاري الفاتح' : 'التحويل لوضع القيادة الملكي الداكن'}
-            >
-              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
+            {designMode !== 'warroom' && (
+              <button
+                onClick={() => setDarkMode((d) => !d)}
+                className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                title="تبديل الوضع الليلي / النهاري"
+              >
+                {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-slate-600" />}
+              </button>
+            )}
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1680px] w-full mx-auto pb-24 lg:pb-8">
-          {activeTab === 'dashboard' && (
-            <ExecutiveDashboard state={state} onMutate={mutate} onNavigate={setActiveTab} />
-          )}
-          {activeTab === 'portal_tasks' && (
-            <PortalAndTasksView
+        {/* Main Workspace */}
+        <main className={`flex-1 p-4 sm:p-6 max-w-[1520px] w-full mx-auto ${showFloatingDock ? 'pb-28' : 'pb-20 lg:pb-8'}`}>
+          {activeTab === 'overview' && (
+            <OverviewStudio
               state={state}
-              oneDrivePath={syncConfig.oneDriveTasksPath || DEFAULT_ONEDRIVE_PATH}
-              portalEmail={syncConfig.portalEmail || ''}
-              onSavePortalEmail={(portalEmail) => setSyncConfig((p) => ({ ...p, portalEmail }))}
-              onSaveOneDrivePath={(oneDriveTasksPath) => setSyncConfig((p) => ({ ...p, oneDriveTasksPath }))}
-              onMutate={mutate}
+              designMode={designMode}
+              accent={accent}
+              onMutate={(u) => mutate(u)}
+              onNavigate={setActiveTab}
+              onOpenShokryMode={openShokryMode}
             />
           )}
+
+          {activeTab === 'tasks_survey' && (
+            <div className="space-y-5">
+              {/* Simple 2-Pill Switcher: Shokry Quick Update vs Full Survey Portal & 81 Tasks */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex rounded-2xl bg-slate-100 dark:bg-slate-900 p-1 border border-slate-200 dark:border-slate-800 text-xs font-extrabold">
+                  <button
+                    onClick={() => setTasksSubMode('shokry')}
+                    className={`px-4 py-2 rounded-xl transition inline-flex items-center gap-1.5 ${
+                      tasksSubMode === 'shokry' ? 'accent-bg text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <UserCheck className="w-4 h-4" />
+                    تحديث شكري والفريق السريع
+                  </button>
+                  <button
+                    onClick={() => setTasksSubMode('portal_full')}
+                    className={`px-4 py-2 rounded-xl transition inline-flex items-center gap-1.5 ${
+                      tasksSubMode === 'portal_full' ? 'accent-bg text-white shadow-sm' : 'text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    <CloudLightning className="w-4 h-4" />
+                    بوابة المسح (API) وجدول الـ 81 مهمة
+                  </button>
+                </div>
+              </div>
+
+              {tasksSubMode === 'shokry' ? (
+                <ShokryQuickUpdatePanel
+                  state={state}
+                  onMutate={mutate}
+                  onPushToGitHub={handleQuickPush}
+                />
+              ) : (
+                <PortalAndTasksView
+                  state={state}
+                  oneDrivePath={syncConfig.oneDriveTasksPath || DEFAULT_ONEDRIVE_PATH}
+                  portalEmail={syncConfig.portalEmail || ''}
+                  onSavePortalEmail={(portalEmail) => setSyncConfig((p) => ({ ...p, portalEmail }))}
+                  onSaveOneDrivePath={(oneDriveTasksPath) => setSyncConfig((p) => ({ ...p, oneDriveTasksPath }))}
+                  onMutate={(u) => mutate(u)}
+                />
+              )}
+            </div>
+          )}
+
+          {activeTab === 'execution' && (
+            <div className="space-y-5">
+              {/* Clean Sub-Tab Ribbon for Deep Operational Modules */}
+              <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 shadow-sm">
+                {EXECUTION_SUBS.map((sub) => {
+                  const Icon = sub.icon;
+                  const active = execSubTab === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      onClick={() => setExecSubTab(sub.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold transition ${
+                        active
+                          ? 'accent-bg text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {sub.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {execSubTab === 'schedule' && <ScheduleGanttView state={state} onMutate={(u) => mutate(u)} />}
+              {execSubTab === 'field' && (
+                <FieldRolloutView
+                  state={state}
+                  onMutate={(u) => mutate(u)}
+                  onOpenInMobileApp={(id) => {
+                    setSelectedMobilePointId(id);
+                    setExecSubTab('mobile');
+                  }}
+                />
+              )}
+              {execSubTab === 'map' && (
+                <MashaerMapView
+                  state={state}
+                  onOpenInMobileApp={(id) => {
+                    setSelectedMobilePointId(id);
+                    setExecSubTab('mobile');
+                  }}
+                  onOpenCampControl={() => {
+                    setOpsInitialSubTab('camp_control');
+                    setExecSubTab('operations');
+                  }}
+                />
+              )}
+              {execSubTab === 'mobile' && (
+                <MobileFieldApp
+                  state={state}
+                  initialPointId={selectedMobilePointId}
+                  onSavePoint={savePointFromMobile}
+                />
+              )}
+              {execSubTab === 'procurement' && <ProcurementView state={state} onMutate={(u) => mutate(u)} />}
+              {execSubTab === 'assets' && (
+                <AssetCmdbView
+                  state={state}
+                  onMutate={(u) => mutate(u)}
+                  onRaiseTicketFromAsset={raiseTicketFromAsset}
+                />
+              )}
+              {execSubTab === 'operations' && (
+                <OperationsSlaView
+                  state={state}
+                  initialSubTab={opsInitialSubTab}
+                  onMutate={(u) => mutate(u)}
+                />
+              )}
+              {execSubTab === 'governance' && <GovernanceView state={state} onMutate={(u) => mutate(u)} />}
+            </div>
+          )}
+
           {activeTab === 'meetings' && (
             <MeetingCopilotView
               state={state}
               geminiApiKey={syncConfig.geminiApiKey || ''}
               onSaveGeminiKey={(geminiApiKey) => setSyncConfig((p) => ({ ...p, geminiApiKey }))}
-              onMutate={mutate}
+              onMutate={(u) => mutate(u, 'مساعد الاجتماعات الذكي')}
             />
           )}
-          {activeTab === 'schedule' && <ScheduleGanttView state={state} onMutate={mutate} />}
-          {activeTab === 'field' && (
-            <FieldRolloutView
-              state={state}
-              onMutate={mutate}
-              onOpenInMobileApp={openPointInMobile}
-            />
-          )}
-          {activeTab === 'mobile' && (
-            <MobileFieldApp
-              state={state}
-              initialPointId={selectedMobilePointId}
-              onSavePoint={savePointFromMobile}
-            />
-          )}
-          {activeTab === 'map' && (
-            <MashaerMapView
-              state={state}
-              onOpenInMobileApp={openPointInMobile}
-              onOpenCampControl={() => {
-                setOpsInitialSubTab('camp_control');
-                setActiveTab('operations');
-              }}
-            />
-          )}
-          {activeTab === 'procurement' && <ProcurementView state={state} onMutate={mutate} />}
-          {activeTab === 'assets' && (
-            <AssetCmdbView
-              state={state}
-              onMutate={mutate}
-              onRaiseTicketFromAsset={raiseTicketFromAsset}
-            />
-          )}
-          {activeTab === 'operations' && (
-            <OperationsSlaView
-              state={state}
-              initialSubTab={opsInitialSubTab}
-              onMutate={mutate}
-            />
-          )}
-          {activeTab === 'governance' && <GovernanceView state={state} onMutate={mutate} />}
+
           {activeTab === 'sync' && (
             <SyncExportView
               state={state}
@@ -617,24 +761,51 @@ export default function App() {
           )}
         </main>
 
-        <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 px-1 py-1.5 no-print">
-          {[ALL_NAV_ITEMS[0], ALL_NAV_ITEMS[1], ALL_NAV_ITEMS[2], ALL_NAV_ITEMS[4], ALL_NAV_ITEMS[6]].map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`flex flex-col items-center gap-0.5 py-1 rounded-lg text-[10px] font-semibold ${
-                  active ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'
-                }`}
-              >
-                <Icon className="w-4 h-4" />
-                <span>{item.short}</span>
-              </button>
-            );
-          })}
-        </nav>
+        {/* DESIGN 3 EXCLUSIVE: Floating Glass Command Dock (macOS Style!) */}
+        {showFloatingDock && (
+          <nav className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 glass-surface rounded-full px-3 py-2 flex items-center gap-1.5 shadow-2xl no-print">
+            {MAIN_NAV.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold transition-all ${
+                    active
+                      ? 'accent-bg text-white shadow-md scale-105'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-white/60 dark:hover:bg-slate-800/60'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span className="hidden sm:inline">{item.short}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
+        {/* Mobile Bottom Bar (when not in Glass dock mode) */}
+        {!showFloatingDock && (
+          <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 px-1 py-1.5 no-print">
+            {MAIN_NAV.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`flex flex-col items-center gap-0.5 py-1 rounded-lg text-[10px] font-bold ${
+                    active ? 'accent-text' : 'text-slate-500'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{item.short}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
       </div>
     </div>
   );
