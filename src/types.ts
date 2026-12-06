@@ -5,6 +5,7 @@ export type AccentPalette = 'emerald' | 'sapphire' | 'gold' | 'violet';
 
 export type SimpleNavTab = 'overview' | 'tasks_survey' | 'execution' | 'meetings' | 'sync';
 export type ExecutionSubTab =
+  | 'team_roster'
   | 'schedule'
   | 'field'
   | 'map'
@@ -383,6 +384,19 @@ export interface DataPipeline {
   openBlocker: string;
 }
 
+export interface TeamMember {
+  id: string;
+  aux: string;
+  nameAr: string;
+  nameEn: string;
+  branch: string;
+  branchEn: string;
+  role: string;
+  assignedTeam: string;
+  status: 'active' | 'candidate' | 'on_leave';
+  notes: string;
+}
+
 export interface TeamLead {
   id: string;
   name: string;
@@ -501,6 +515,7 @@ export interface ProjectState {
   assets: AssetItem[];
   tickets: IncidentTicket[];
   pipelines: DataPipeline[];
+  teamRoster: TeamMember[];
   teamLeads: TeamLead[];
   staffing: StaffingItem[];
   risks: RiskItem[];

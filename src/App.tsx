@@ -24,6 +24,7 @@ import {
   Sun,
   Truck,
   UserCheck,
+  Users,
   X,
 } from 'lucide-react';
 import { INITIAL_PROJECT_STATE } from './data/seedData';
@@ -51,6 +52,7 @@ import { ProcurementView } from './components/ProcurementView';
 import { AssetCmdbView } from './components/AssetCmdbView';
 import { OperationsSlaView } from './components/OperationsSlaView';
 import { GovernanceView } from './components/GovernanceView';
+import { TeamRosterView } from './components/TeamRosterView';
 import { SyncExportView } from './components/SyncExportView';
 import { pullStateFromGitHub, pushStateToGitHub } from './utils/githubSync';
 import { exportProjectToExcel } from './utils/exporters';
@@ -75,6 +77,7 @@ const MAIN_NAV: {
 ];
 
 const EXECUTION_SUBS: { id: ExecutionSubTab; label: string; icon: React.FC<{ className?: string }> }[] = [
+  { id: 'team_roster', label: 'الفرق والأشخاص', icon: Users },
   { id: 'schedule', label: 'الجدول P6', icon: CalendarRange },
   { id: 'field', label: 'المواقع الـ 11', icon: Package },
   { id: 'map', label: 'خريطة المشاعر', icon: Map },
@@ -110,7 +113,14 @@ function loadInitialState(): ProjectState {
     if (raw) {
       const parsed = JSON.parse(raw) as ProjectState;
       if (parsed && Array.isArray(parsed.zones) && Array.isArray(parsed.pmTasks)) {
-        return parsed;
+        return {
+          ...INITIAL_PROJECT_STATE,
+          ...parsed,
+          teamRoster:
+            Array.isArray(parsed.teamRoster) && parsed.teamRoster.length > 0
+              ? parsed.teamRoster
+              : INITIAL_PROJECT_STATE.teamRoster,
+        };
       }
     }
   } catch {
@@ -159,7 +169,8 @@ export default function App() {
   const [syncConfig, setSyncConfig] = useState<GitHubSyncConfig>(loadSyncConfig);
   const [activeTab, setActiveTab] = useState<SimpleNavTab>('overview');
   const [tasksSubMode, setTasksSubMode] = useState<'shokry' | 'portal_full'>('shokry');
-  const [execSubTab, setExecSubTab] = useState<ExecutionSubTab>('schedule');
+  const [execSubTab, setExecSubTab] = useState<ExecutionSubTab>('team_roster');
+  const [rosterSearchSeed, setRosterSearchSeed] = useState<string>('');
   const [designMode, setDesignMode] = useState<DesignMode>(initialPrefs.designMode);
   const [accent, setAccent] = useState<AccentPalette>(initialPrefs.accent);
   const [darkMode, setDarkMode] = useState<boolean>(initialPrefs.darkMode);
@@ -220,7 +231,14 @@ export default function App() {
         const remoteTs = new Date(pulled.lastUpdated || 0).getTime();
         const localTs = new Date(state.lastUpdated || 0).getTime();
         if (remoteTs > localTs) {
-          setState(pulled);
+          setState({
+            ...INITIAL_PROJECT_STATE,
+            ...pulled,
+            teamRoster:
+              Array.isArray(pulled.teamRoster) && pulled.teamRoster.length > 0
+                ? pulled.teamRoster
+                : INITIAL_PROJECT_STATE.teamRoster,
+          });
           setQuickSyncMsg('✓ تم التحديث تلقائيًا من GitHub');
           setTimeout(() => setQuickSyncMsg(null), 3500);
         }
@@ -766,6 +784,13 @@ export default function App() {
                 })}
               </div>
 
+              {execSubTab === 'team_roster' && (
+                <TeamRosterView
+                  state={state}
+                  initialSearch={rosterSearchSeed}
+                  onMutate={(u) => mutate(u)}
+                />
+              )}
               {execSubTab === 'schedule' && <ScheduleGanttView state={state} onMutate={(u) => mutate(u)} />}
               {execSubTab === 'field' && (
                 <FieldRolloutView
@@ -892,6 +917,7 @@ export default function App() {
           if (target.tasksSub) setTasksSubMode(target.tasksSub);
           if (target.execSub) setExecSubTab(target.execSub);
           if (target.searchTaskQuery) setTaskSearchSeed(target.searchTaskQuery);
+          if (target.searchRosterQuery) setRosterSearchSeed(target.searchRosterQuery);
         }}
         onExportExcel={() => exportProjectToExcel(state)}
       />

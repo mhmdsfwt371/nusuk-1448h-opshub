@@ -172,17 +172,17 @@ export const OverviewStudio: React.FC<Props> = ({
     },
     {
       id: 'supply' as const,
-      title: 'القوى الميدانية والتوريد',
-      big: '40 فريقًا',
-      sub: '150 فنيًا · 19 مهندسًا · 1,850 قارئ Seiko · 850 بوابة',
+      title: 'كشف الفرق والقوى الميدانية',
+      big: `${(state.teamRoster || []).filter((m) => m.status === 'active').length} + ${(state.teamRoster || []).filter((m) => m.status === 'candidate').length}`,
+      sub: `موظف حالي + مرشح جديد · الخطة: 19 فريقًا / 73 فنيًا / 9 مهندسين`,
       pct: 74,
       detail: [
-        `خطة التدرج الشهري: من 2 فريق (ديسمبر) إلى 40 فريقًا (أبريل - مايو)`,
-        `توريد Seiko RFID: 1,850 قارئ و 8,800 هوائي (4 دفعات)`,
-        `توريد Milesight IoT: 850 بوابة و 10,000 حساس بيئي`,
+        `إجمالي كشف الأشخاص: ${(state.teamRoster || []).length} فردًا (الرياض · جدة · دمام · القيادة ومكة)`,
+        `خطة التدرج الشهري: من 2 فريق (ديسمبر) إلى 19 فريقًا (أبريل - مايو)`,
+        `توريد Seiko RFID: 1,850 قارئ · Milesight IoT: 850 بوابة و 10,000 حساس`,
         `قرارات قيادية مفتوحة للمتابعة: ${openDecisions} قرارات`,
       ],
-      actionLabel: 'فتح التوريد والجدول الزمني ←',
+      actionLabel: 'فتح كشف الفرق والأشخاص (تعديل وإضافة) ←',
       action: () => onNavigate('execution'),
     },
   ];
@@ -360,7 +360,7 @@ export const OverviewStudio: React.FC<Props> = ({
       },
       {
         tag: 'شريحة 5 من 5 · القوى الميدانية والتدرج الشهري',
-        title: 'تدرّج الفرق الميدانية (40 فريقًا / 150 فنيًا / 19 مهندسًا)',
+        title: 'تدرّج الفرق الميدانية (19 فريقًا / 73 فنيًا / 9 مهندسين)',
         content: (
           <div className="h-80 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
             <ResponsiveContainer width="100%" height="100%">
@@ -465,7 +465,7 @@ export const OverviewStudio: React.FC<Props> = ({
             { id: 'summary' as const, label: 'ملخص الأرقام الأربعة' },
             { id: 'survey' as const, label: 'بوابة المسح (2,630 نقطة)' },
             { id: 'mina_haram' as const, label: 'ديمو منى والحرم (15 ديسمبر)' },
-            { id: 'crews' as const, label: 'تدرج الفرق الميدانية (40 فريقًا)' },
+            { id: 'crews' as const, label: 'تدرج الفرق الميدانية (19 فريقًا)' },
           ].map((p) => (
             <button
               key={p.id}
@@ -850,7 +850,7 @@ export const OverviewStudio: React.FC<Props> = ({
                 onClick={() => setChartTab('staffing')}
                 className={`px-3 py-1 rounded-lg transition ${chartTab === 'staffing' ? 'accent-bg text-white' : 'text-slate-600 dark:text-slate-300'}`}
               >
-                تصاعد الفرق (40 فريقًا)
+                تصاعد الفرق (19 فريقًا)
               </button>
               <button
                 onClick={() => setChartTab('zones')}

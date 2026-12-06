@@ -9,6 +9,7 @@ import {
   ShieldAlert,
   Truck,
   UserCheck,
+  Users,
   X,
 } from 'lucide-react';
 import { ExecutionSubTab, ProjectState, SimpleNavTab } from '../types';
@@ -22,6 +23,7 @@ interface Props {
     tasksSub?: 'shokry' | 'portal_full';
     execSub?: ExecutionSubTab;
     searchTaskQuery?: string;
+    searchRosterQuery?: string;
   }) => void;
   onExportExcel: () => void;
 }
@@ -116,7 +118,27 @@ export const GlobalSearchModal: React.FC<Props> = ({
 
     const results: SearchHit[] = [];
 
-    // 1. Search 81 PM Tasks
+    // 1. Search Team Roster (79 members)
+    for (const m of state.teamRoster || []) {
+      const hay = `${m.aux} ${m.nameAr} ${m.nameEn} ${m.branch} ${m.branchEn} ${m.role} ${m.assignedTeam}`.toLowerCase();
+      if (hay.includes(q)) {
+        results.push({
+          id: `tm-${m.id}`,
+          category: 'كشف الفرق والأشخاص',
+          title: `${m.nameAr} ${m.nameEn ? `(${m.nameEn})` : ''}`,
+          subtitle: `${m.aux ? `Aux: ${m.aux} · ` : ''}${m.branch} · ${m.role}`,
+          badge: m.branch,
+          icon: Users,
+          onSelect: () => {
+            onJump({ tab: 'execution', execSub: 'team_roster', searchRosterQuery: m.aux || m.nameAr });
+            onClose();
+          },
+        });
+      }
+      if (results.length >= 8) break;
+    }
+
+    // 2. Search 81 PM Tasks
     for (const t of state.pmTasks) {
       const hay = `${t.wbsCode} ${t.taskTitle} ${t.subTask} ${t.owner} ${t.trackCode} ${t.trackName} ${t.latestUpdate} ${t.status}`.toLowerCase();
       if (hay.includes(q)) {
