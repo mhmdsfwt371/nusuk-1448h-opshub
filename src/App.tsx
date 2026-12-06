@@ -107,11 +107,11 @@ const DESIGN_MODES: {
   { id: 'story', label: 'عرض شرائح', labelEn: 'Slides', desc: '5 شرائح تفاعلية للاجتماعات', descEn: '5-slide live presentation', icon: Presentation },
 ];
 
-const ACCENTS: { id: AccentPalette; label: string; swatch: string }[] = [
-  { id: 'emerald', label: 'زمردي نُسُك', swatch: '#059669' },
-  { id: 'sapphire', label: 'أزرق تنفيذي', swatch: '#0284c7' },
-  { id: 'gold', label: 'ذهبي ملكي', swatch: '#d97706' },
-  { id: 'violet', label: 'بنفسجي عصري', swatch: '#7c3aed' },
+const ACCENTS: { id: AccentPalette; label: string; labelEn: string; swatch: string }[] = [
+  { id: 'emerald', label: 'زمردي نُسُك', labelEn: 'Nusuk Emerald', swatch: '#059669' },
+  { id: 'sapphire', label: 'أزرق تنفيذي', labelEn: 'Executive Blue', swatch: '#0284c7' },
+  { id: 'gold', label: 'ذهبي ملكي', labelEn: 'Royal Gold', swatch: '#d97706' },
+  { id: 'violet', label: 'بنفسجي عصري', labelEn: 'Modern Violet', swatch: '#7c3aed' },
 ];
 
 function loadInitialState(): ProjectState {
@@ -443,7 +443,7 @@ export default function App() {
       {/* Ultra-Simple 5-Item Sidebar (Only shown in Royal & War-Room designs!) */}
       {showSidebar && (
         <aside
-          className={`hidden lg:flex flex-col w-60 shrink-0 sticky top-0 h-screen no-print border-l transition-colors ${
+          className={`hidden lg:flex flex-col w-60 shrink-0 sticky top-0 h-screen no-print ${isEn ? 'border-r' : 'border-l'} transition-colors ${
             designMode === 'warroom'
               ? 'bg-slate-950/95 border-slate-800 text-slate-100'
               : 'bg-white/95 dark:bg-slate-900/95 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100'
@@ -451,11 +451,13 @@ export default function App() {
         >
           <div className="p-4 border-b border-slate-200/70 dark:border-slate-800 flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl accent-bg flex items-center justify-center font-black text-white text-base shadow-md shrink-0">
-              ن
+              {isEn ? 'N' : 'ن'}
             </div>
             <div className="truncate">
               <div className="font-black text-sm leading-tight">Nusuk OpsHub</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">حج 1448هـ · مبسّط v4.0</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                {isEn ? 'Hajj 1448H · Simple v4.6' : 'حج 1448هـ · مبسّط v4.6'}
+              </div>
             </div>
           </div>
 
@@ -487,10 +489,10 @@ export default function App() {
               className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-xs font-extrabold transition"
             >
               <UserCheck className="w-4 h-4" />
-              تحديث الفريق (شكري / بديل)
+              {isEn ? 'Team Update (Shokry)' : 'تحديث الفريق (شكري / بديل)'}
             </button>
             <div className="text-[10px] text-center text-slate-400">
-              آخر تعديل: {state.lastUpdatedBy || 'محمد صفوت'}
+              {isEn ? `Last edit: ${state.lastUpdatedBy || 'Mohamed Safwat'}` : `آخر تعديل: ${state.lastUpdatedBy || 'محمد صفوت'}`}
             </div>
           </div>
         </aside>
@@ -633,18 +635,20 @@ export default function App() {
               <button
                 onClick={() => setThemePickerOpen((o) => !o)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-extrabold hover:border-emerald-500 transition"
-                title="تغيير التصميم والثيم والألوان"
+                title={isEn ? 'Change Design, Theme & Accent Color' : 'تغيير التصميم والثيم والألوان'}
               >
                 <Palette className="w-3.5 h-3.5 accent-text" />
-                <span>التصاميم والثيمات</span>
+                <span>{isEn ? 'Designs & Themes' : 'التصاميم والثيمات'}</span>
               </button>
 
               {themePickerOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setThemePickerOpen(false)} />
-                  <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 space-y-4 z-50 animate-enter">
+                  <div className={`absolute ${isEn ? 'right-0' : 'left-0'} mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 space-y-4 z-50 animate-enter`}>
                   <div>
-                    <div className="text-[11px] font-black text-slate-500 mb-2">اختر التصميم والتفاعل (4 أنماط):</div>
+                    <div className="text-[11px] font-black text-slate-500 mb-2">
+                      {isEn ? 'Choose Design & Interaction (4 Modes):' : 'اختر التصميم والتفاعل (4 أنماط):'}
+                    </div>
                     <div className="grid grid-cols-2 gap-2">
                       {DESIGN_MODES.map((dm) => {
                         const Icon = dm.icon;
@@ -656,17 +660,17 @@ export default function App() {
                               setDesignMode(dm.id);
                               setThemePickerOpen(false);
                             }}
-                            className={`p-2.5 rounded-xl border text-right transition ${
+                            className={`p-2.5 rounded-xl border ${isEn ? 'text-left' : 'text-right'} transition ${
                               active
                                 ? 'accent-bg text-white border-transparent shadow-sm'
                                 : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-slate-400'
                             }`}
                           >
                             <div className="flex items-center gap-1.5 text-xs font-black">
-                              <Icon className="w-3.5 h-3.5" /> {dm.label}
+                              <Icon className="w-3.5 h-3.5" /> {isEn ? dm.labelEn : dm.label}
                             </div>
                             <div className={`text-[10px] mt-0.5 ${active ? 'text-white/85' : 'text-slate-500'}`}>
-                              {dm.desc}
+                              {isEn ? dm.descEn : dm.desc}
                             </div>
                           </button>
                         );
@@ -675,7 +679,9 @@ export default function App() {
                   </div>
 
                   <div>
-                    <div className="text-[11px] font-black text-slate-500 mb-2">لون الهوية (الثيم):</div>
+                    <div className="text-[11px] font-black text-slate-500 mb-2">
+                      {isEn ? 'Brand Accent Color:' : 'لون الهوية (الثيم):'}
+                    </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {ACCENTS.map((ac) => (
                         <button
@@ -688,7 +694,7 @@ export default function App() {
                           }`}
                         >
                           <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ background: ac.swatch }} />
-                          <span>{ac.label}</span>
+                          <span>{isEn ? ac.labelEn : ac.label}</span>
                         </button>
                       ))}
                     </div>
@@ -780,7 +786,7 @@ export default function App() {
                     }`}
                   >
                     <UserCheck className="w-4 h-4" />
-                    تحديث الفريق السريع (شكري / أي بديل)
+                    {isEn ? 'Quick Team Update (Shokry / Backup)' : 'تحديث الفريق السريع (شكري / أي بديل)'}
                   </button>
                   <button
                     onClick={() => setTasksSubMode('portal_full')}
@@ -789,7 +795,7 @@ export default function App() {
                     }`}
                   >
                     <CloudLightning className="w-4 h-4" />
-                    بوابة المسح (API) وجدول الـ 81 مهمة
+                    {isEn ? 'Survey Portal API & 81 Tasks Sheet' : 'بوابة المسح (API) وجدول الـ 81 مهمة'}
                   </button>
                 </div>
               </div>
@@ -797,6 +803,7 @@ export default function App() {
               {tasksSubMode === 'shokry' ? (
                 <ShokryQuickUpdatePanel
                   state={state}
+                  lang={lang}
                   oneDrivePath={syncConfig.oneDriveTasksPath || DEFAULT_ONEDRIVE_PATH}
                   hasGitHubToken={Boolean(syncConfig.token || window.nusukDesktop?.getGitHubCliToken)}
                   initialSearchQuery={taskSearchSeed}
@@ -845,6 +852,7 @@ export default function App() {
               {execSubTab === 'team_roster' && (
                 <TeamRosterView
                   state={state}
+                  lang={lang}
                   initialSearch={rosterSearchSeed}
                   onMutate={(u) => mutate(u)}
                 />
@@ -968,6 +976,7 @@ export default function App() {
       {/* Global Search Modal (Ctrl+K) */}
       <GlobalSearchModal
         open={searchOpen}
+        lang={lang}
         state={state}
         onClose={() => setSearchOpen(false)}
         onJump={(target) => {

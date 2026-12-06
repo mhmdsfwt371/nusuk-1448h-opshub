@@ -17,6 +17,7 @@ import { ProjectState, TeamMember } from '../types';
 
 interface Props {
   state: ProjectState;
+  lang?: 'ar' | 'en';
   initialSearch?: string;
   onMutate: (updater: (prev: ProjectState) => ProjectState) => void;
 }
@@ -40,7 +41,8 @@ const EMPTY_MEMBER: Omit<TeamMember, 'id'> = {
   notes: '',
 };
 
-export const TeamRosterView: React.FC<Props> = ({ state, initialSearch, onMutate }) => {
+export const TeamRosterView: React.FC<Props> = ({ state, lang = 'ar', initialSearch, onMutate }) => {
+  const isEn = lang === 'en';
   const roster = state.teamRoster || [];
   const [branchFilter, setBranchFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'candidate' | 'on_leave'>('all');
@@ -229,13 +231,17 @@ export const TeamRosterView: React.FC<Props> = ({ state, initialSearch, onMutate
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full accent-soft-bg accent-text text-xs font-black">
             <Users className="w-3.5 h-3.5" />
-            كشف الفرق والأشخاص الفعلي (قابل للإضافة والتعديل والحذف)
+            {isEn ? 'Full Team Roster (Add / Edit / Delete)' : 'كشف الفرق والأشخاص الفعلي (قابل للإضافة والتعديل والحذف)'}
           </div>
           <h3 className="text-lg font-black text-slate-900 dark:text-white mt-1">
-            دليل الفنيين والمشرفين والمرشحين الجدد ({stats.total} فردًا)
+            {isEn
+              ? `Technicians, Supervisors & New Candidates (${stats.total} People)`
+              : `دليل الفنيين والمشرفين والمرشحين الجدد (${stats.total} فردًا)`}
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            الخطة المحدّثة: 19 فريقًا / 73 فنيًا / 9 مهندسين (وإجمالي تخطيطي 20 فريقًا) — عدّل أي اسم أو استبدل «موظف جديد» بضغطة واحدة.
+            {isEn
+              ? 'Updated Plan: 19 Teams / 73 Techs / 9 Engineers — Edit any person or replace a NEW Candidate slot in 1 click.'
+              : 'الخطة المحدّثة: 19 فريقًا / 73 فنيًا / 9 مهندسين (وإجمالي تخطيطي 20 فريقًا) — عدّل أي اسم أو استبدل «موظف جديد» بضغطة واحدة.'}
           </p>
         </div>
 
@@ -244,20 +250,20 @@ export const TeamRosterView: React.FC<Props> = ({ state, initialSearch, onMutate
             onClick={openAdd}
             className="px-4 py-2.5 rounded-xl accent-bg text-white text-xs font-black shadow-md inline-flex items-center gap-1.5"
           >
-            <Plus className="w-4 h-4" /> إضافة شخص جديد
+            <Plus className="w-4 h-4" /> {isEn ? 'Add Person' : 'إضافة شخص جديد'}
           </button>
           <button
             onClick={handleExportExcel}
             className="px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold inline-flex items-center gap-1.5"
           >
-            <Download className="w-4 h-4 accent-text" /> تصدير Excel
+            <Download className="w-4 h-4 accent-text" /> {isEn ? 'Export Excel' : 'تصدير Excel'}
           </button>
           <input ref={importRef} type="file" accept=".xlsx,.xls,.csv" onChange={handleImportExcel} className="hidden" />
           <button
             onClick={() => importRef.current?.click()}
             className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold inline-flex items-center gap-1.5 hover:border-emerald-500"
           >
-            <Upload className="w-4 h-4" /> استيراد Excel
+            <Upload className="w-4 h-4" /> {isEn ? 'Import Excel' : 'استيراد Excel'}
           </button>
         </div>
       </div>
@@ -272,12 +278,12 @@ export const TeamRosterView: React.FC<Props> = ({ state, initialSearch, onMutate
       {/* Clean Summary KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
-          { label: 'إجمالي الكشف', val: stats.total, color: 'text-slate-900 dark:text-white' },
-          { label: 'الموظفون الحاليون', val: stats.active, color: 'text-emerald-600 dark:text-emerald-400' },
-          { label: 'مرشحون جدد (شواغر)', val: stats.candidates, color: 'text-amber-600 dark:text-amber-400' },
-          { label: 'فرع الرياض', val: stats.riyadh, color: 'accent-text' },
-          { label: 'فرع جدة', val: stats.jeddah, color: 'text-sky-600 dark:text-sky-400' },
-          { label: 'دمام + القيادة ومكة', val: `${stats.dammam} + ${stats.makkah}`, color: 'text-indigo-600 dark:text-indigo-400' },
+          { label: isEn ? 'Total Roster' : 'إجمالي الكشف', val: stats.total, color: 'text-slate-900 dark:text-white' },
+          { label: isEn ? 'Active Staff' : 'الموظفون الحاليون', val: stats.active, color: 'text-emerald-600 dark:text-emerald-400' },
+          { label: isEn ? 'Candidate Slots' : 'مرشحون جدد (شواغر)', val: stats.candidates, color: 'text-amber-600 dark:text-amber-400' },
+          { label: isEn ? 'Riyadh Branch' : 'فرع الرياض', val: stats.riyadh, color: 'accent-text' },
+          { label: isEn ? 'Jeddah Branch' : 'فرع جدة', val: stats.jeddah, color: 'text-sky-600 dark:text-sky-400' },
+          { label: isEn ? 'Dammam + Makkah' : 'دمام + القيادة ومكة', val: `${stats.dammam} + ${stats.makkah}`, color: 'text-indigo-600 dark:text-indigo-400' },
         ].map((k) => (
           <div
             key={k.label}
@@ -293,11 +299,11 @@ export const TeamRosterView: React.FC<Props> = ({ state, initialSearch, onMutate
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
-            { id: 'all', label: `كل الفروع (${stats.total})` },
-            { id: 'الرياض', label: `الرياض (${stats.riyadh})` },
-            { id: 'جدة', label: `جدة (${stats.jeddah})` },
-            { id: 'دمام', label: `دمام (${stats.dammam})` },
-            { id: 'القيادة ومكة', label: `القيادة ومكة (${stats.makkah})` },
+            { id: 'all', label: isEn ? `All Branches (${stats.total})` : `كل الفروع (${stats.total})` },
+            { id: 'الرياض', label: isEn ? `Riyadh (${stats.riyadh})` : `الرياض (${stats.riyadh})` },
+            { id: 'جدة', label: isEn ? `Jeddah (${stats.jeddah})` : `جدة (${stats.jeddah})` },
+            { id: 'دمام', label: isEn ? `Dammam (${stats.dammam})` : `دمام (${stats.dammam})` },
+            { id: 'القيادة ومكة', label: isEn ? `Makkah & Leads (${stats.makkah})` : `القيادة ومكة (${stats.makkah})` },
           ].map((b) => (
             <button
               key={b.id}
@@ -316,9 +322,9 @@ export const TeamRosterView: React.FC<Props> = ({ state, initialSearch, onMutate
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-900 p-1 border border-slate-200 dark:border-slate-800 text-[11px] font-bold">
             {[
-              { id: 'all' as const, label: 'الكل' },
-              { id: 'active' as const, label: 'حاليون' },
-              { id: 'candidate' as const, label: 'مرشحون جدد' },
+              { id: 'all' as const, label: isEn ? 'All' : 'الكل' },
+              { id: 'active' as const, label: isEn ? 'Active' : 'حاليون' },
+              { id: 'candidate' as const, label: isEn ? 'Candidates' : 'مرشحون جدد' },
             ].map((s) => (
               <button
                 key={s.id}

@@ -20,6 +20,7 @@ import { ExecutionSubTab, ProjectState, SimpleNavTab } from '../types';
 
 interface Props {
   open: boolean;
+  lang?: 'ar' | 'en';
   state: ProjectState;
   onClose: () => void;
   onJump: (target: {
@@ -56,11 +57,13 @@ const DOMAIN_PILLS: { id: SearchDomain; label: string }[] = [
 
 export const GlobalSearchModal: React.FC<Props> = ({
   open,
+  lang = 'ar',
   state,
   onClose,
   onJump,
   onExportExcel,
 }) => {
+  const isEn = lang === 'en';
   const [query, setQuery] = useState('');
   const [domain, setDomain] = useState<SearchDomain>('all');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -435,7 +438,11 @@ export const GlobalSearchModal: React.FC<Props> = ({
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="ابحث باسم مورد (Seiko/Milesight)، موظف/Aux، مهمة، سيريال، موقع، أو خطر..."
+            placeholder={
+              isEn
+                ? 'Search vendor (Seiko/Milesight), staff/Aux, task, serial, zone, or risk...'
+                : 'ابحث باسم مورد (Seiko/Milesight)، موظف/Aux، مهمة، سيريال، موقع، أو خطر...'
+            }
             className="flex-1 bg-transparent text-sm text-slate-900 dark:text-white outline-none placeholder:text-slate-400"
           />
           <button
@@ -449,7 +456,14 @@ export const GlobalSearchModal: React.FC<Props> = ({
 
         {/* Domain Filter Pills */}
         <div className="px-4 py-2 bg-slate-50/80 dark:bg-slate-950/40 border-b border-slate-200 dark:border-slate-800 flex flex-wrap gap-1.5">
-          {DOMAIN_PILLS.map((p) => (
+          {[
+            { id: 'all' as const, ar: 'الكل', en: 'All' },
+            { id: 'vendors' as const, ar: 'الموردون والتوريد', en: 'Vendors & Supply' },
+            { id: 'people' as const, ar: 'الأشخاص والفرق', en: 'Staff & Teams' },
+            { id: 'tasks' as const, ar: 'المهام (81)', en: 'Tasks (81)' },
+            { id: 'sites_assets' as const, ar: 'المواقع والأصول', en: 'Zones & Assets' },
+            { id: 'risks' as const, ar: 'المخاطر والقرارات', en: 'Risks & Decisions' },
+          ].map((p) => (
             <button
               key={p.id}
               onClick={() => setDomain(p.id)}
@@ -459,7 +473,7 @@ export const GlobalSearchModal: React.FC<Props> = ({
                   : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
               }`}
             >
-              {p.label}
+              {isEn ? p.en : p.ar}
             </button>
           ))}
         </div>
@@ -505,8 +519,8 @@ export const GlobalSearchModal: React.FC<Props> = ({
         </div>
 
         <div className="px-4 py-2.5 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500">
-          <span>اضغط على أي نتيجة للانتقال الفوري وتحديثها</span>
-          <span className="font-mono">{hits.length} نتيجة · ESC للإغلاق</span>
+          <span>{isEn ? 'Click any result to jump and edit immediately' : 'اضغط على أي نتيجة للانتقال الفوري وتحديثها'}</span>
+          <span className="font-mono">{hits.length} {isEn ? 'results · ESC to close' : 'نتيجة · ESC للإغلاق'}</span>
         </div>
       </div>
     </div>

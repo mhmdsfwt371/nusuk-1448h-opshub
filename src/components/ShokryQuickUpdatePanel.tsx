@@ -18,6 +18,7 @@ import { PMTaskItem, ProjectState } from '../types';
 
 interface Props {
   state: ProjectState;
+  lang?: 'ar' | 'en';
   oneDrivePath: string;
   hasGitHubToken: boolean;
   initialSearchQuery?: string;
@@ -76,6 +77,7 @@ function parseTasksWorkbookBuffer(buf: ArrayBuffer): PMTaskItem[] {
 
 export const ShokryQuickUpdatePanel: React.FC<Props> = ({
   state,
+  lang = 'ar',
   oneDrivePath,
   hasGitHubToken,
   initialSearchQuery,
@@ -84,6 +86,7 @@ export const ShokryQuickUpdatePanel: React.FC<Props> = ({
   onOpenFullPortal,
   onOpenSyncSetup,
 }) => {
+  const isEn = lang === 'en';
   const [memberName, setMemberName] = useState<string>(() => {
     try {
       return localStorage.getItem(MEMBER_KEY) || 'محمد شكري';
@@ -282,13 +285,23 @@ export const ShokryQuickUpdatePanel: React.FC<Props> = ({
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full accent-soft-bg accent-text text-xs font-black">
               <UserCheck className="w-3.5 h-3.5" />
-              تحديث الفريق المزدوج (شكري أو أي بديل مكانه)
+              {isEn ? 'Dual Team Update Hub (Shokry or Any Backup)' : 'تحديث الفريق المزدوج (شكري أو أي بديل مكانه)'}
             </div>
             <h3 className="text-lg font-black text-slate-900 dark:text-white">
-              مرحبًا <span className="accent-text">{memberName}</span> — كل أدوات التحديث في مكان واحد
+              {isEn ? (
+                <>
+                  Welcome <span className="accent-text">{memberName}</span> — All Update Tools in One Place
+                </>
+              ) : (
+                <>
+                  مرحبًا <span className="accent-text">{memberName}</span> — كل أدوات التحديث في مكان واحد
+                </>
+              )}
             </h3>
             <p className="text-xs text-slate-500">
-              اختر اسمك أو أضف اسم أي بديل جديد ليُسجَّل كل تحديث باسمه، واستخدم <strong>الطريقتين معًا</strong>: التحديث المباشر هنا أو السحب من شيت OneDrive وبوابة المسح.
+              {isEn
+                ? 'Pick your name or add any backup member, and use BOTH channels: Direct updates below OR live OneDrive & Survey Portal sync.'
+                : 'اختر اسمك أو أضف اسم أي بديل جديد ليُسجَّل كل تحديث باسمه، واستخدم الطريقتين معًا: التحديث المباشر هنا أو السحب من شيت OneDrive وبوابة المسح.'}
             </p>
           </div>
 
@@ -299,14 +312,14 @@ export const ShokryQuickUpdatePanel: React.FC<Props> = ({
               className="px-4 py-2.5 rounded-xl accent-bg text-white text-xs font-black shadow-md hover:opacity-95 disabled:opacity-50 inline-flex items-center gap-1.5"
             >
               <CloudUpload className="w-4 h-4" />
-              {pushing ? 'جاري الرفع...' : 'رفع التحديث للجميع (Push)'}
+              {pushing ? (isEn ? 'Pushing...' : 'جاري الرفع...') : isEn ? 'Push Update to Team' : 'رفع التحديث للجميع (Push)'}
             </button>
             {!hasGitHubToken && (
               <button
                 onClick={onOpenSyncSetup}
                 className="px-3 py-2.5 rounded-xl border border-amber-400/50 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-xs font-bold"
               >
-                تفعيل مزامنة GitHub (مرة واحدة)
+                {isEn ? 'Setup GitHub Sync (Once)' : 'تفعيل مزامنة GitHub (مرة واحدة)'}
               </button>
             )}
           </div>
