@@ -20,6 +20,7 @@ import {
   SiteZone,
   StaffingItem,
   StatusLevel,
+  TeamMember,
   TicketSeverity,
   TicketStatus,
 } from '../types';
@@ -377,6 +378,26 @@ export function exportProjectToExcel(state: ProjectState) {
     'Monthly_Staffing_Plan'
   );
 
+  // 17. Full Team Roster (79+ staff & candidates — strictly standard LTR ABCD columns)
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      (state.teamRoster || []).map((m) => ({
+        ID: m.id,
+        Aux: m.aux,
+        'Name AR': m.nameAr,
+        'Name EN': m.nameEn,
+        'Branch EN': m.branchEn,
+        Branch: m.branch,
+        Role: m.role,
+        'Assigned Team': m.assignedTeam,
+        Status: m.status,
+        Notes: m.notes,
+      }))
+    ),
+    'Team_Roster'
+  );
+
   const dateTag = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `AFAQY_Nusuk_1448H_Master_Workbook_${dateTag}.xlsx`);
 }
@@ -671,6 +692,32 @@ export async function importMasterExcelWorkbook(
       workAndSupplyCondition: String(r.Condition ?? ''),
     })) as MonthlyStaffingRow[];
     touched.push(`التدرج الشهري (${mspRows.length})`);
+  }
+
+  const trRows = rowsOf('Team_Roster');
+  if (trRows && trRows.length > 0) {
+    next.teamRoster = trRows
+      .filter((r) => String(r['Name AR'] || r['Name EN'] || '').trim() !== '')
+      .map((r, i) => {
+        const nameAr = String(r['Name AR'] ?? '').trim();
+        const nameEn = String(r['Name EN'] ?? '').trim();
+        const branch = String(r.Branch ?? 'القيادة ومكة').trim() || 'القيادة ومكة';
+        const branchEn = String(r['Branch EN'] ?? 'Makkah / Leadership').trim() || 'Makkah / Leadership';
+        const isCand = nameEn.toLowerCase().includes('candidate') || nameAr.includes('موظف جديد');
+        return {
+          id: String(r.ID || `tm-imp-${i}`),
+          aux: String(r.Aux ?? '').trim(),
+          nameAr: nameAr || nameEn,
+          nameEn: nameEn || nameAr,
+          branch,
+          branchEn,
+          role: String(r.Role || (isCand ? 'مرشح جديد' : 'فني ميداني')).trim(),
+          assignedTeam: String(r['Assigned Team'] || (isCand ? 'قيد التوزيع' : `فريق ${branch}`)).trim(),
+          status: (String(r.Status || (isCand ? 'candidate' : 'active')) as TeamMember['status']) || 'active',
+          notes: String(r.Notes ?? '').trim(),
+        };
+      });
+    touched.push(`كشف الفرق والأشخاص (${next.teamRoster.length})`);
   }
 
   // Fallback: if user uploaded a single-sheet survey points file with arbitrary sheet name

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CloudDownload,
   CloudUpload,
@@ -48,9 +48,18 @@ export const SyncExportView: React.FC<Props> = ({
 }) => {
   const [busy, setBusy] = useState(false);
   const [commitNote, setCommitNote] = useState('');
+  const [cliConnected, setCliConnected] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const excelMasterRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (window.nusukDesktop?.getGitHubCliToken) {
+      window.nusukDesktop.getGitHubCliToken().then((r) => {
+        if (r.ok && r.token) setCliConnected(true);
+      });
+    }
+  }, []);
 
   const notify = (type: 'ok' | 'err', text: string) => {
     setFeedback({ type, text });
@@ -145,7 +154,7 @@ export const SyncExportView: React.FC<Props> = ({
     <div className="space-y-6">
       <SectionHeader
         title="مركز Excel الشامل، مزامنة GitHub، والتشغيل كـ (.exe + Web)"
-        subtitle="عدّل بياناتك من داخل الواجهة أو عبر ملف Excel واحد شامل (16 شيت)، وزامنها بضغطة زر بين برنامج الـ Desktop (.exe) وصفحة الويب على GitHub"
+        subtitle="عدّل بياناتك من داخل الواجهة أو عبر ملف Excel واحد شامل (17 شيت)، وزامنها بضغطة زر بين برنامج الـ Desktop (.exe) وصفحة الويب على GitHub"
       />
 
       {feedback && (
@@ -165,9 +174,9 @@ export const SyncExportView: React.FC<Props> = ({
 
       {/* Master Excel Round-Trip Hub */}
       <CollapsibleCard
-        title="منظومة Excel الشاملة ذهابًا وإيابًا (16 شيت متكامل — Import & Export)"
+        title="منظومة Excel الشاملة ذهابًا وإيابًا (17 شيت متكامل — Import & Export)"
         subtitle="صدّر ملف Excel الشامل، عدّل أي أرقام أو تواريخ أو أضف مئات الصفوف في أي شيت، ثم ارفعه ليحدّث البرنامج بالكامل"
-        badge="16 Sheets"
+        badge="17 Sheets"
         icon={<FileSpreadsheet className="w-5 h-5" />}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -178,7 +187,7 @@ export const SyncExportView: React.FC<Props> = ({
                 تصدير واستيراد Excel الشامل
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
-                يشمل: مهام الإدارة (8 مسارات / 81 مهمة)، التوظيف الشهري، القرارات، المراحل، المعالم، المواقع، النقاط، المشتريات، سايكو، مايلسايت، المحلي، CMDB، البلاغات، المخاطر، والافتراضات.
+                يشمل: كشف الفرق والأشخاص (79)، مهام الإدارة (81)، التوظيف الشهري، القرارات، المراحل، المعالم، المواقع، النقاط، المشتريات، سايكو، مايلسايت، المحلي، CMDB، البلاغات، المخاطر، والافتراضات.
               </p>
             </div>
             <div className="flex gap-2 mt-3">
@@ -313,8 +322,13 @@ export const SyncExportView: React.FC<Props> = ({
                   </div>
                 </div>
                 <div className="sm:col-span-2">
+                  {cliConnected && (
+                    <div className="mb-2 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-bold">
+                      ✓ متصل تلقائيًا بحساب GitHub الموثّق على هذا الجهاز (<code>gh auth</code>) — اضغط <strong>Push</strong> أو <strong>Pull</strong> مباشرة دون الحاجة لإدخال رمز أدناه!
+                    </div>
+                  )}
                   <label className="block font-semibold mb-1">
-                    رمز الوصول الشخصي (GitHub Fine-Grained PAT بصلاحية Contents Read/Write — يُحفظ محليًا فقط)
+                    رمز الوصول الشخصي (مطلوب فقط لمتصفح الويب الخارجي — يُحفظ محليًا فقط)
                   </label>
                   <input
                     type="password"

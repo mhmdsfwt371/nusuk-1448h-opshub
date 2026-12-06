@@ -60,10 +60,16 @@ ipcMain.handle('portal:loadCreds', async () => {
   return saved ? { ok: true, email: saved.email, hasSavedPassword: saved.hasSavedPassword } : { ok: false, email: '', hasSavedPassword: false };
 });
 
-// IPC 0: Seamless GitHub CLI token bridge (uses local gh auth on user's Windows PC — never stored in repo!)
+// IPC 0: Seamless GitHub CLI token bridge (checks explicit Windows path + PATH so Explorer launch always works!)
 ipcMain.handle('github:getCliToken', async () => {
+  const candidates = [
+    'C:\\Program Files\\GitHub CLI\\gh.exe',
+    'C:\\Program Files (x86)\\GitHub CLI\\gh.exe',
+    'gh',
+  ];
+  const ghBin = candidates.find((p) => p === 'gh' || fs.existsSync(p)) || 'gh';
   return new Promise((resolve) => {
-    execFile('gh', ['auth', 'token'], { windowsHide: true, timeout: 6000 }, (err, stdout) => {
+    execFile(ghBin, ['auth', 'token'], { windowsHide: true, timeout: 6000 }, (err, stdout) => {
       if (err || !stdout || !stdout.trim()) {
         resolve({ ok: false, token: '' });
       } else {

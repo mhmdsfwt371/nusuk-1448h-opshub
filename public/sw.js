@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nusuk-opshub-1448h-v2';
+const CACHE_NAME = 'nusuk-opshub-1448h-v4.5';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -13,11 +13,18 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first so GitHub Pages updates propagate immediately, with offline cache fallback
+// Network-first so GitHub Pages & Cloud JSON updates propagate immediately, with offline fallback
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.hostname === 'api.github.com') return;
+  if (
+    url.hostname === 'api.github.com' ||
+    url.hostname === 'raw.githubusercontent.com' ||
+    url.hostname === 'survey.nusukcard.net' ||
+    url.pathname.startsWith('/api/')
+  ) {
+    return;
+  }
 
   event.respondWith(
     fetch(event.request)
