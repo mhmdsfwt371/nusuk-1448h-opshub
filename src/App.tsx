@@ -238,6 +238,47 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // 1-Click secure team onboarding via URL hash (#sync_token=...&author=...) — never touches server or public repo!
+  useEffect(() => {
+    try {
+      const hash = window.location.hash || '';
+      if (!hash.includes('sync_token=')) return;
+      const params = new URLSearchParams(hash.replace(/^#/, ''));
+      const rawTok = params.get('sync_token')?.trim() || '';
+      const author = params.get('author')?.trim() || '';
+      if (rawTok) {
+        let decodedToken = rawTok;
+        try {
+          if (!rawTok.startsWith('github_pat_') && !rawTok.startsWith('ghp_')) {
+            decodedToken = atob(rawTok);
+          }
+        } catch {
+          decodedToken = rawTok;
+        }
+        setSyncConfig((prev) => ({
+          ...prev,
+          token: decodedToken,
+          ...(author ? { authorName: author } : {}),
+        }));
+        if (author) {
+          try {
+            localStorage.setItem('afaqy_nusuk_active_updater_name_v4', author);
+          } catch {}
+        }
+        // Immediately wipe token from browser address bar & history
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        setQuickSyncMsg(
+          author
+            ? `✓ أهلاً ${author} — تم تفعيل المزامنة السحابية تلقائيًا (Push / Pull جاهز)`
+            : '✓ تم تفعيل المزامنة السحابية تلقائيًا (Push / Pull جاهز)'
+        );
+        setTimeout(() => setQuickSyncMsg(null), 5000);
+      }
+    } catch {
+      // ignore malformed hash
+    }
+  }, []);
+
   // Automatic cloud pull on startup so Web & EXE stay in sync with GitHub
   useEffect(() => {
     if (!syncConfig.owner || !syncConfig.repo || !syncConfig.filePath) return;
@@ -458,7 +499,7 @@ export default function App() {
             <div className="truncate">
               <div className="font-black text-sm leading-tight">Nusuk OpsHub</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                {isEn ? 'Hajj 1448H · Simple v4.9' : 'حج 1448هـ · مبسّط v4.9'}
+                {isEn ? 'Hajj 1448H · Simple v4.10' : 'حج 1448هـ · مبسّط v4.10'}
               </div>
             </div>
           </div>
