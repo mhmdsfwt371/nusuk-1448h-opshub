@@ -17,6 +17,7 @@ import {
   Palette,
   Presentation,
   Radio,
+  Search,
   ShieldCheck,
   Smartphone,
   Sparkles,
@@ -38,6 +39,7 @@ import {
   SimpleNavTab,
 } from './types';
 import { OverviewStudio } from './components/OverviewStudio';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { PortalAndTasksView } from './components/PortalAndTasksView';
 import { ShokryQuickUpdatePanel } from './components/ShokryQuickUpdatePanel';
 import { MeetingCopilotView } from './components/MeetingCopilotView';
@@ -51,6 +53,7 @@ import { OperationsSlaView } from './components/OperationsSlaView';
 import { GovernanceView } from './components/GovernanceView';
 import { SyncExportView } from './components/SyncExportView';
 import { pullStateFromGitHub, pushStateToGitHub } from './utils/githubSync';
+import { exportProjectToExcel } from './utils/exporters';
 
 const STORAGE_KEY = 'afaqy_nusuk_1448h_opshub_state_v3';
 const SYNC_KEY = 'afaqy_nusuk_1448h_sync_cfg_v2';
@@ -161,6 +164,8 @@ export default function App() {
   const [accent, setAccent] = useState<AccentPalette>(initialPrefs.accent);
   const [darkMode, setDarkMode] = useState<boolean>(initialPrefs.darkMode);
   const [themePickerOpen, setThemePickerOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [taskSearchSeed, setTaskSearchSeed] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedMobilePointId, setSelectedMobilePointId] = useState<string | null>(null);
   const [opsInitialSubTab, setOpsInitialSubTab] = useState<'tickets' | 'camp_control' | 'trials'>('tickets');
@@ -192,6 +197,18 @@ export default function App() {
     document.documentElement.setAttribute('data-accent', accent);
     document.documentElement.setAttribute('data-design', designMode);
   }, [effectiveDark, accent, designMode]);
+
+  // Global Ctrl+K shortcut for instant search
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const mutate = (updater: (prev: ProjectState) => ProjectState, updatedBy?: string) => {
     setState((prev) => ({
@@ -310,6 +327,8 @@ export default function App() {
 
   const handleQuickPush = async () => {
     if (!syncConfig.token) {
+      setQuickSyncMsg('أدخل GitHub Token مرة واحدة هنا لتفعيل الرفع السحابي');
+      setTimeout(() => setQuickSyncMsg(null), 4000);
       setActiveTab('sync');
       return;
     }
@@ -319,6 +338,8 @@ export default function App() {
       setQuickSyncMsg('✓ تم رفع التحديث بنجاح لباقي الفريق');
       setTimeout(() => setQuickSyncMsg(null), 3500);
     } catch {
+      setQuickSyncMsg('تعذر الرفع — راجع إعدادات GitHub في شاشة المزامنة');
+      setTimeout(() => setQuickSyncMsg(null), 4000);
       setActiveTab('sync');
     }
   };
@@ -340,7 +361,7 @@ export default function App() {
       : 'canvas-royal text-slate-900 dark:text-slate-100';
 
   return (
-    <div className={`min-h-screen flex ${canvasClass} transition-colors duration-300`}>
+    <div className={`min-h-screen flex ${canvasClass}`}>
       {/* Ultra-Simple 5-Item Sidebar (Only shown in Royal & War-Room designs!) */}
       {showSidebar && (
         <aside
@@ -381,14 +402,14 @@ export default function App() {
             })}
           </nav>
 
-          {/* Quick Shokry Shortcut */}
+          {/* Quick Team / Shokry Shortcut */}
           <div className="p-3 border-t border-slate-200/70 dark:border-slate-800 space-y-2">
             <button
               onClick={openShokryMode}
               className="w-full flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 text-xs font-extrabold transition"
             >
               <UserCheck className="w-4 h-4" />
-              تحديث شكري السريع
+              تحديث الفريق (شكري / بديل)
             </button>
             <div className="text-[10px] text-center text-slate-400">
               آخر تعديل: {state.lastUpdatedBy || 'محمد صفوت'}
@@ -479,6 +500,20 @@ export default function App() {
               </div>
             )}
 
+            {/* Instant Global Search Trigger (Works across ALL 4 designs!) */}
+            <button
+              onClick={() => setSearchOpen(true)}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 hover:border-emerald-500 text-xs text-slate-500 dark:text-slate-300 transition"
+              title="بحث سريع في كل المهام والمواقع والتوريد (Ctrl+K)"
+            >
+              <Search className="w-3.5 h-3.5 accent-text" />
+              <span className="hidden sm:inline">ابحث عن أي معلومة أو مهمة...</span>
+              <span className="sm:hidden">بحث</span>
+              <kbd className="hidden md:inline px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono">
+                Ctrl+K
+              </kbd>
+            </button>
+
             {quickSyncMsg && (
               <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold">
                 {quickSyncMsg}
@@ -488,28 +523,30 @@ export default function App() {
 
           {/* Right Controls: 4-Design Live Switcher + Color Accent + Pull/Push */}
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Instant 4-Design Pill Switcher */}
-            <div className="hidden xl:inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
-              {DESIGN_MODES.map((dm) => {
-                const Icon = dm.icon;
-                const active = designMode === dm.id;
-                return (
-                  <button
-                    key={dm.id}
-                    onClick={() => setDesignMode(dm.id)}
-                    title={dm.desc}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition ${
-                      active
-                        ? 'accent-bg text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {dm.label}
-                  </button>
-                );
-              })}
-            </div>
+            {/* Instant 4-Design Pill Switcher (hidden in Story mode to keep header 1 crisp row) */}
+            {designMode !== 'story' && (
+              <div className="hidden xl:inline-flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700">
+                {DESIGN_MODES.map((dm) => {
+                  const Icon = dm.icon;
+                  const active = designMode === dm.id;
+                  return (
+                    <button
+                      key={dm.id}
+                      onClick={() => setDesignMode(dm.id)}
+                      title={dm.desc}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition ${
+                        active
+                          ? 'accent-bg text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      {dm.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Compact Theme & Design Popover Button (Works on all screen sizes!) */}
             <div className="relative">
@@ -523,7 +560,9 @@ export default function App() {
               </button>
 
               {themePickerOpen && (
-                <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 space-y-4 z-50 animate-enter">
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setThemePickerOpen(false)} />
+                  <div className="absolute left-0 mt-2 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 space-y-4 z-50 animate-enter">
                   <div>
                     <div className="text-[11px] font-black text-slate-500 mb-2">اختر التصميم والتفاعل (4 أنماط):</div>
                     <div className="grid grid-cols-2 gap-2">
@@ -575,6 +614,7 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+                </>
               )}
             </div>
 
@@ -634,7 +674,7 @@ export default function App() {
                     }`}
                   >
                     <UserCheck className="w-4 h-4" />
-                    تحديث شكري والفريق السريع
+                    تحديث الفريق السريع (شكري / أي بديل)
                   </button>
                   <button
                     onClick={() => setTasksSubMode('portal_full')}
@@ -651,8 +691,13 @@ export default function App() {
               {tasksSubMode === 'shokry' ? (
                 <ShokryQuickUpdatePanel
                   state={state}
+                  oneDrivePath={syncConfig.oneDriveTasksPath || DEFAULT_ONEDRIVE_PATH}
+                  hasGitHubToken={Boolean(syncConfig.token)}
+                  initialSearchQuery={taskSearchSeed}
                   onMutate={mutate}
                   onPushToGitHub={handleQuickPush}
+                  onOpenFullPortal={() => setTasksSubMode('portal_full')}
+                  onOpenSyncSetup={() => setActiveTab('sync')}
                 />
               ) : (
                 <PortalAndTasksView
@@ -807,6 +852,19 @@ export default function App() {
           </nav>
         )}
       </div>
+      {/* Global Search Modal (Ctrl+K) */}
+      <GlobalSearchModal
+        open={searchOpen}
+        state={state}
+        onClose={() => setSearchOpen(false)}
+        onJump={(target) => {
+          setActiveTab(target.tab);
+          if (target.tasksSub) setTasksSubMode(target.tasksSub);
+          if (target.execSub) setExecSubTab(target.execSub);
+          if (target.searchTaskQuery) setTaskSearchSeed(target.searchTaskQuery);
+        }}
+        onExportExcel={() => exportProjectToExcel(state)}
+      />
     </div>
   );
 }

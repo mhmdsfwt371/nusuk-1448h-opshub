@@ -67,6 +67,7 @@ export const OverviewStudio: React.FC<Props> = ({
   const [bentoFocus, setBentoFocus] = useState<'none' | 'chart' | 'demo' | 'tasks'>('none');
   const [glassPill, setGlassPill] = useState<'summary' | 'survey' | 'mina_haram' | 'crews'>('summary');
   const [slideIdx, setSlideIdx] = useState(0);
+  const [editingMinaDemo, setEditingMinaDemo] = useState(false);
 
   useEffect(() => {
     const id = setInterval(() => setNowTs(Date.now()), 1000);
@@ -152,7 +153,7 @@ export const OverviewStudio: React.FC<Props> = ({
         `تحديث مباشر من شيت OneDrive أو وضع شكري السريع`,
         `آخر تحديث بواسطة: ${state.lastUpdatedBy || 'محمد صفوت'}`,
       ],
-      actionLabel: 'تحديث المهام السريع (شكري) ←',
+      actionLabel: 'تحديث المهام السريع (شكري / بديل) ←',
       action: onOpenShokryMode,
     },
     {
@@ -254,10 +255,10 @@ export const OverviewStudio: React.FC<Props> = ({
             <div className="h-72 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
               <div className="text-xs font-bold mb-3 text-slate-600 dark:text-slate-300">نطاق النقاط حسب المناطق الرئيسية</div>
               <ResponsiveContainer width="100%" height="88%">
-                <BarChart data={zoneTopData}>
+                <BarChart data={zoneTopData} margin={{ top: 8, right: 12, left: 16, bottom: 4 }}>
                   <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                   <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
+                  <YAxis width={48} tick={{ fontSize: 11 }} />
                   <Tooltip />
                   <Bar dataKey="النطاق" fill="#94a3b8" radius={[6, 6, 0, 0]} />
                   <Bar dataKey="مرصود" fill="var(--accent-primary)" radius={[6, 6, 0, 0]} />
@@ -278,7 +279,7 @@ export const OverviewStudio: React.FC<Props> = ({
                 onClick={onOpenShokryMode}
                 className="mt-4 px-4 py-2 rounded-xl accent-bg text-white text-xs font-bold"
               >
-                تحديث سريع للمهام (شكري / الفريق)
+                تحديث سريع للمهام (شكري / أي بديل)
               </button>
             </div>
             <div className="md:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -363,10 +364,10 @@ export const OverviewStudio: React.FC<Props> = ({
         content: (
           <div className="h-80 p-4 rounded-3xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={staffingChartData}>
+              <AreaChart data={staffingChartData} margin={{ top: 8, right: 12, left: 16, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                 <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 12 }} />
+                <YAxis width={44} tick={{ fontSize: 12 }} />
                 <Tooltip />
                 <Area type="monotone" dataKey="فنيون" stroke="#0ea5e9" fill="#0ea5e9" fillOpacity={0.15} strokeWidth={2.5} />
                 <Area type="monotone" dataKey="فرق" stroke="var(--accent-primary)" fill="var(--accent-primary)" fillOpacity={0.25} strokeWidth={3} />
@@ -575,10 +576,10 @@ export const OverviewStudio: React.FC<Props> = ({
               خطة تصاعد الفرق الميدانية (ديسمبر 2026 ← يوليو 2027)
             </div>
             <ResponsiveContainer width="100%" height="86%">
-              <AreaChart data={staffingChartData}>
+              <AreaChart data={staffingChartData} margin={{ top: 8, right: 12, left: 16, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                 <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                <YAxis tick={{ fontSize: 11 }} />
+                <YAxis width={44} tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Area type="monotone" dataKey="فرق" stroke="var(--accent-primary)" fill="var(--accent-primary)" fillOpacity={0.25} strokeWidth={3} />
               </AreaChart>
@@ -683,18 +684,18 @@ export const OverviewStudio: React.FC<Props> = ({
             <div className={bentoFocus === 'chart' ? 'h-96' : 'h-64'}>
               <ResponsiveContainer width="100%" height="100%">
                 {chartTab === 'staffing' ? (
-                  <AreaChart data={staffingChartData}>
+                  <AreaChart data={staffingChartData} margin={{ top: 8, right: 12, left: 16, bottom: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
                     <XAxis dataKey="month" stroke="#94a3b8" tick={{ fontSize: 11 }} />
-                    <YAxis stroke="#94a3b8" tick={{ fontSize: 11 }} />
+                    <YAxis width={44} stroke="#94a3b8" tick={{ fontSize: 11 }} />
                     <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 12 }} />
                     <Area type="monotone" dataKey="فرق" stroke="var(--accent-primary)" fill="var(--accent-primary)" fillOpacity={0.28} strokeWidth={2.5} />
                   </AreaChart>
                 ) : (
-                  <BarChart data={zoneTopData}>
+                  <BarChart data={zoneTopData} margin={{ top: 8, right: 12, left: 16, bottom: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.3} />
                     <XAxis dataKey="name" stroke="#94a3b8" tick={{ fontSize: 11 }} />
-                    <YAxis stroke="#94a3b8" tick={{ fontSize: 11 }} />
+                    <YAxis width={48} stroke="#94a3b8" tick={{ fontSize: 11 }} />
                     <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid #334155', borderRadius: 12 }} />
                     <Bar dataKey="مرصود" fill="var(--accent-primary)" radius={[6, 6, 0, 0]} />
                   </BarChart>
@@ -776,7 +777,7 @@ export const OverviewStudio: React.FC<Props> = ({
             className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-md transition inline-flex items-center gap-1.5"
           >
             <Users className="w-4 h-4" />
-            وضع تحديث شكري والفريق
+            تحديث الفريق (شكري / بديل)
           </button>
           <button
             onClick={() => onNavigate('tasks_survey')}
@@ -862,18 +863,18 @@ export const OverviewStudio: React.FC<Props> = ({
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               {chartTab === 'staffing' ? (
-                <AreaChart data={staffingChartData}>
+                <AreaChart data={staffingChartData} margin={{ top: 8, right: 12, left: 16, bottom: 4 }}>
                   <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                   <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
+                  <YAxis width={44} tick={{ fontSize: 11 }} />
                   <Tooltip />
                   <Area type="monotone" dataKey="فرق" stroke="var(--accent-primary)" fill="var(--accent-primary)" fillOpacity={0.22} strokeWidth={3} />
                 </AreaChart>
               ) : (
-                <BarChart data={zoneTopData}>
+                <BarChart data={zoneTopData} margin={{ top: 8, right: 12, left: 16, bottom: 4 }}>
                   <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                   <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                  <YAxis tick={{ fontSize: 11 }} />
+                  <YAxis width={48} tick={{ fontSize: 11 }} />
                   <Tooltip />
                   <Bar dataKey="النطاق" fill="#cbd5e1" radius={[6, 6, 0, 0]} />
                   <Bar dataKey="مرصود" fill="var(--accent-primary)" radius={[6, 6, 0, 0]} />
@@ -890,14 +891,72 @@ export const OverviewStudio: React.FC<Props> = ({
                 <ShieldAlert className="w-4 h-4 accent-text" />
                 بوابة الحرم المكي (15 ديسمبر) وديمو منى
               </h3>
-              <span className="px-2.5 py-0.5 rounded-full accent-soft-bg accent-text text-xs font-extrabold">
-                {haramChecks}/3 جاهز
+              <span className="px-2.5 py-0.5 rounded-full accent-soft-bg accent-text text-xs font-extrabold inline-flex items-center gap-1">
+                <span dir="ltr">{haramChecks}/3</span>
+                <span>جاهز</span>
               </span>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300">
-              <strong>ديمو كاميرات منى:</strong> {state.minaCameraDemo.ministryCameras} كاميرات وزارة +{' '}
-              {state.minaCameraDemo.lprCameras} كاميرات LPR + جهاز NVR يعمل في مبنى الوزارة.
+            <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span>
+                  <strong>ديمو كاميرات منى:</strong> {state.minaCameraDemo.ministryCameras} كاميرات وزارة +{' '}
+                  {state.minaCameraDemo.lprCameras} كاميرات LPR + {nvrLabel}.
+                </span>
+                <button
+                  onClick={() => setEditingMinaDemo((v) => !v)}
+                  className="px-2 py-0.5 rounded-lg accent-soft-bg accent-text text-[11px] font-bold shrink-0"
+                >
+                  {editingMinaDemo ? 'تم' : 'تعديل سريع'}
+                </button>
+              </div>
+              {editingMinaDemo && (
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">
+                  <label className="text-[11px] font-bold">
+                    كاميرات الوزارة
+                    <input
+                      type="number"
+                      min={0}
+                      value={state.minaCameraDemo.ministryCameras}
+                      onChange={(e) =>
+                        onMutate((s) => ({
+                          ...s,
+                          minaCameraDemo: { ...s.minaCameraDemo, ministryCameras: Number(e.target.value) || 0 },
+                        }))
+                      }
+                      className="mt-0.5 w-full px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold"
+                    />
+                  </label>
+                  <label className="text-[11px] font-bold">
+                    كاميرات LPR
+                    <input
+                      type="number"
+                      min={0}
+                      value={state.minaCameraDemo.lprCameras}
+                      onChange={(e) =>
+                        onMutate((s) => ({
+                          ...s,
+                          minaCameraDemo: { ...s.minaCameraDemo, lprCameras: Number(e.target.value) || 0 },
+                        }))
+                      }
+                      className="mt-0.5 w-full px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs font-bold"
+                    />
+                  </label>
+                  <label className="col-span-2 text-[11px] font-bold">
+                    ملاحظة التنسيق البرمجي
+                    <input
+                      value={state.minaCameraDemo.coordinationStatus}
+                      onChange={(e) =>
+                        onMutate((s) => ({
+                          ...s,
+                          minaCameraDemo: { ...s.minaCameraDemo, coordinationStatus: e.target.value },
+                        }))
+                      }
+                      className="mt-0.5 w-full px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </label>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">
