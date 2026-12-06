@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 
-// Longest-first phrase dictionary so multi-word Arabic UI labels translate cleanly before single words
-const PHRASE_PAIRS: [string, string][] = [
-  // Top-level & Shared UI
+// Exact full-string Arabic -> English map (ZERO substring corruption like "Allام" or "Editات"!)
+const EXACT_EN_MAP = new Map<string, string>([
+  // Shokry / Team Quick Update
   ['أولًا: التحديث المباشر من داخل البرنامج (فوري)', '1. Direct In-App Updates (Instant)'],
   ['ثانيًا: التحديث عبر شيت OneDrive وبوابة المسح (تلقائي)', '2. External Sync via OneDrive Sheet & Survey Portal'],
   ['أضف مهمة جديدة، حدّث أرقام موقع ميداني، أو غيّر حالة أي مهمة بالأسفل بضغطة واحدة.', 'Add a new task, update site counts, or change any task status below in 1 click.'],
@@ -16,28 +16,27 @@ const PHRASE_PAIRS: [string, string][] = [
   ['رفع ملف آخر', 'Upload Another File'],
   ['مهام الميدان والفريق', 'Field & Team Tasks'],
   ['المفتوحة فقط', 'Open Only'],
-  ['كل المهام', 'All Tasks'],
   ['المُحدّث الحالي:', 'Active Updater:'],
   ['اسم عضو / بديل آخر', 'Other Member / Backup'],
   ['اكتب تحديثًا جديدًا واضغط حفظ...', 'Write a quick update and click Save...'],
   ['ابحث برقم المهمة، اسمها، أو المسؤول...', 'Search by task #, title, or owner...'],
   ['ابحث بالاسم العربي/الإنجليزي أو Aux...', 'Search by AR/EN name or Aux...'],
-  ['الاسم بالعربية', 'Name (AR)'],
-  ['الدور / الفريق', 'Role / Team'],
-  ['إجراءات', 'Actions'],
-  ['الحالة', 'Status'],
-  ['الفرع', 'Branch'],
-  ['الاستحقاق:', 'Due:'],
-  ['آخر تحديث:', 'Latest Update:'],
-  ['المسؤول:', 'Owner:'],
+  ['ويب + EXE', 'Web + EXE'],
   ['حفظ المهمة', 'Save Task'],
   ['حفظ التعديل', 'Save Changes'],
   ['إضافة للكشف', 'Add to Roster'],
   ['تعديل بيانات عضو الفريق', 'Edit Team Member'],
   ['إضافة شخص جديد لكشف الفرق', 'Add New Person to Roster'],
   ['رقم الموظف (Aux)', 'Employee ID (Aux)'],
+  ['الاسم بالعربية', 'Name (AR)'],
+  ['الاسم بالعربية *', 'Name (AR) *'],
+  ['الاسم بالإنجليزية (Name EN)', 'Name (EN)'],
+  ['الفرع', 'Branch'],
+  ['الدور / الفريق', 'Role / Team'],
   ['الدور الوظيفي', 'Job Role'],
   ['الفريق المُعيّن له', 'Assigned Team'],
+  ['الحالة', 'Status'],
+  ['إجراءات', 'Actions'],
   ['ملاحظات (اختياري)', 'Notes (Optional)'],
   ['نشط (موظف حالي)', 'Active (Current Staff)'],
   ['مرشح جديد (NEW Candidate)', 'New Candidate'],
@@ -54,45 +53,74 @@ const PHRASE_PAIRS: [string, string][] = [
   ['فريق جدة', 'Jeddah Team'],
   ['فريق دمام', 'Dammam Team'],
   ['القيادة ومكة', 'Makkah & Leads'],
-  ['موظف جديد', 'New Candidate'],
   ['مرشح جديد', 'Candidate'],
 
-  // Sync & Export View
+  // Meetings AI View
+  ['مساعد اجتماعات الأحد والأربعاء الذكي (AI Meeting Auto-Updater)', 'Sunday & Wednesday AI Meeting Copilot (Auto-Updater)'],
+  ['شغّله معك أثناء الاجتماع ليسمع ويفرّغ الكلام (أو ارفع تفريغ Microsoft Teams)، فيترجم ويستخرج التحديثات والمهام الجديدة ويحدّث البرنامج بضغطة زر!', 'Run it live during meetings to listen & transcribe (or upload Microsoft Teams transcripts) — translates, extracts updates & new tasks, and applies them in 1 click!'],
+  ['تجربة فورية بنموذج اجتماع الأحد', 'Try Instant Sunday Meeting Demo'],
+  ['غرفة الاستماع والتحليل الفوري للاجتماع (بدون إدخال بوت خارجي لإحراج قاعة الوزارة)', 'Live Meeting Listening & Analysis Room (Zero External Bot in Ministry Rooms)'],
+  ['يعمل من جهازك مباشرة عبر الميكروفون أو عبر ملفات تفريغ Microsoft Teams (.vtt / .txt)', 'Runs directly from your laptop mic or via Microsoft Teams transcript files (.vtt / .txt)'],
+  ['جاهز للاجتماع', 'Ready for Meeting'],
+  ['🎙️ يستمع الآن...', '🎙️ Listening Live...'],
+  ['دورية الاجتماع', 'Meeting Cadence'],
+  ['اجتماع الأحد الدوري', 'Weekly Sunday Meeting'],
+  ['اجتماع الأربعاء الدوري', 'Weekly Wednesday Meeting'],
+  ['اجتماع طارئ / فني', 'Emergency / Technical Meeting'],
+  ['تاريخ الاجتماع', 'Meeting Date'],
+  ['لغة الالتقاط الصوتي', 'Voice Capture Language'],
+  ['العربية (السعودية / مصر)', 'Arabic (Saudi / Egypt)'],
+  ['English (الموردون الأجانب)', 'English (International Vendors)'],
+  ['مفتاح Gemini AI (اختياري للتحليل العميق)', 'Gemini AI Key (Optional Deep Analysis)'],
+  ['يعمل بدونه أيضاً بمحرك ذكي مدمج', 'Also works offline with built-in smart engine'],
+  ['الحضور / الجهات المشاركة', 'Attendees / Participating Entities'],
+  ['بدء الاستماع الحي للاجتماع 🎙️', 'Start Live Meeting Listening 🎙️'],
+  ['إيقاف الاستماع الحي (يفرّغ الآن...)', 'Stop Live Listening (Transcribing...)'],
+  ['استيراد ملف تفريغ Microsoft Teams (.vtt / .txt)', 'Import Microsoft Teams Transcript (.vtt / .txt)'],
+  ['تحليل الكلام واستخراج التحديثات والمهام أوتوماتيك', 'Analyze Transcript & Auto-Extract Task Updates'],
+  ['سيظهر هنا الكلام المسموع لحظياً أثناء اجتماع الأحد أو الأربعاء... أو الصق هنا ملخص/تفريغ الاجتماع بالعربي أو الإنجليزي ليقوم المساعد باستخراج التحديثات والمهام الجديدة وتحديث شيت المهام تلقائياً.', 'Live spoken transcript will appear here during your Sunday or Wednesday meeting... or paste Arabic/English meeting notes to automatically extract task updates and new action items.'],
+  ['أرشيف محاضر اجتماعات الأحد والأربعاء', 'Sunday & Wednesday Meeting Minutes Archive'],
+
+  // Sync & Exports View
   ['مركز Excel الشامل، مزامنة GitHub، والتشغيل كـ (.exe + Web)', 'Master Excel Hub, GitHub Sync & Dual Mode (.exe + Web)'],
-  ['عدّل بياناتك من داخل الواجهة أو عبر ملف Excel واحد شامل (17 شيت)، وزامنها بضغطة زر بين برنامج الـ Desktop (.exe) وصفحة الويب على GitHub', 'Edit directly in the UI or via the 17-sheet Master Excel workbook, and sync seamlessly between Desktop (.exe) and GitHub Web'],
+  ['عدّل بياناتك من داخل الواجهة أو عبر ملف Excel واحد شامل (17 شيت)، وزامنها بضغطة زر بين برنامج الـ Desktop (.exe) وصفحة الويب على GitHub', 'Edit directly in the UI or via the 17-sheet Master Excel workbook, and sync in 1 click between Desktop (.exe) and GitHub Web'],
   ['منظومة Excel الشاملة ذهابًا وإيابًا (17 شيت متكامل — Import & Export)', 'Round-Trip Master Excel Engine (17 Sheets — Import & Export)'],
-  ['صدّر ملف Excel الشامل، عدّل أي أرقام أو تواريخ أو أضف مئات الصفوف في أي شيت، ثم ارفعه ليحدّث البرنامج بالكامل', 'Export all 17 sheets, edit in Excel, and re-import to update the entire system'],
+  ['صدّر ملف Excel الشامل، عدّل أي أرقام أو تواريخ أو أضف مئات الصفوف في أي شيت، ثم ارفعه ليحدّث البرنامج بالكامل', 'Export all 17 sheets, edit any numbers or rows in Excel, then re-import to update the entire app'],
   ['تصدير واستيراد Excel الشامل', 'Master Excel Export & Import'],
+  ['يشمل: كشف الفرق والأشخاص (79)، مهام الإدارة (81)، التوظيف الشهري، القرارات، المراحل، المعالم، المواقع، النقاط، المشتريات، سايكو، مايلسايت، المحلي، CMDB، البلاغات، المخاطر، والافتراضات.', 'Includes: Team Roster (79), PM Tasks (81), Monthly Staffing, Decisions, Schedule, Milestones, Zones, Points, Procurement, Seiko, Milesight, Local Quotes, CMDB, SLA, Risks & Assumptions.'],
   ['ملف Primavera P6 (.xer)', 'Primavera P6 Schedule (.xer)'],
+  ['جدول WBS متكامل مع الأنشطة والمعالم والعلاقات لتسليمات الـ PMO في الوزارة.', 'Full WBS schedule with activities, milestones & links for Ministry PMO submissions.'],
+  ['تحميل .XER ←', 'Download .XER →'],
   ['ملف MS Project (.xml)', 'MS Project Schedule (.xml)'],
-  ['نسخة كاملة احتياطية (JSON)', 'Full System Snapshot (JSON)'],
+  ['صيغة MSPDI XML تفتح مباشرة على Microsoft Project و Project Server.', 'Standard MSPDI XML compatible with Microsoft Project & Project Server.'],
+  ['تحميل .XML ←', 'Download .XML →'],
+  ['نسخة كاملة احتياطية (JSON)', 'Full System Backup (JSON)'],
+  ['شاملة الصور الميدانية وكافة الإعدادات.', 'Includes field photos and all settings.'],
   ['مزامنة البيانات بين برنامج الـ Desktop (.exe) وصفحة الويب عبر GitHub', 'Cloud Data Sync between Desktop (.exe) & GitHub Web'],
+  ['نظام مزامنة آمن مزود بحماية ذكية من الكتابة العشوائية (Conflict Guard) وسجل تعديلات بأسماء الفريق', 'Secure sync with smart Conflict Guard and named team commit history'],
+  ['اسم المحدّث الحالي (يظهر في سجل GitHub)', 'Current Author Name (shown in GitHub log)'],
+  ['اسم حساب GitHub (Owner)', 'GitHub Account (Owner)'],
+  ['اسم المستودع (Repo)', 'Repository Name (Repo)'],
+  ['الفرع ومسار الملف', 'Branch & Data File Path'],
+  ['رمز الوصول الشخصي (مطلوب فقط لمتصفح الويب الخارجي — يُحفظ محليًا فقط)', 'Personal Access Token (only needed for external web browsers — stored locally)'],
+  ['ملاحظة التحديث (اختياري قبل الرفع)', 'Commit Note (Optional before pushing)'],
+  ['مثال: تحديث وصول الدفعة الأولى لسايكو واعتماد ديمو عرفات', 'e.g. Updated Seiko Batch 1 arrival and Arafat demo approval'],
   ['1. سحب أحدث نسخة (Pull)', '1. Pull Latest from GitHub'],
   ['2. حفظ ورفع التحديث (Push)', '2. Save & Push to GitHub'],
   ['تشغيل البرنامج كـ (.exe على الديسكتوب) + (PWA ويب)', 'Dual Mode: Windows Desktop (.exe) + Web PWA'],
+  ['1. نسخة سطح المكتب للويندوز (NusukOpsHub-1448H.exe)', '1. Windows Desktop App (NusukOpsHub-1448H.exe)'],
+  ['2. التثبيت من المتصفح بضغطة زر (PWA)', '2. 1-Click Browser Install (PWA)'],
   ['خيار خادم أفاقي الداخلي (NCA On-Premise)', 'AFAQY On-Premise Sovereign Server (Optional)'],
+  ['متاح متى رغبت بتشغيل سيرفر محلي مشترك', 'Ready whenever you want a shared local server'],
+  ['سحب محلي', 'Pull Local'],
+  ['حفظ محلي', 'Push Local'],
   ['استعادة خط الأساس الرسمي 1448هـ', 'Reset to Official 1448H Baseline'],
+  ['يمكنك في أي وقت إعادة ضبط البيانات إلى خط الأساس الرسمي لحج 1448هـ المستخرج من وثائق المشروع.', 'You can reset all data back to the official Hajj 1448H baseline at any time.'],
 
-  // Portal & Tasks View
-  ['بوابة المسح الميداني وشيت المهام الموحد', 'Field Survey Portal & Unified Tasks Sheet'],
-  ['موصل الـ API المباشر مع بوابة المسح', 'Live Survey Portal API Connector'],
-  ['سحب الأرقام الحية الآن عبر API البوابة', 'Pull Live Metrics via Portal API'],
+  // Portal & Tasks + Execution Headers
+  ['موصل الـ API المباشر مع بوابة المسح (POST /api/auth/login + /api/db/query)', 'Live Survey Portal API Connector (POST /api/auth/login + /api/db/query)'],
+  ['سحب الأرقام الحية الآن عبر API البوابة', 'Pull Live Numbers via Portal API'],
   ['فتح بوابة survey.nusukcard.net', 'Open survey.nusukcard.net'],
-  ['نقاط ممسوحة منذ أغسطس', 'Surveyed Since Aug'],
-  ['إجمالي نطاق البوابة', 'Total Portal Scope'],
-  ['إعادة تفعيل 1447هـ', '1447H Reactivation'],
-  ['العوائق الميدانية', 'Field Obstacles'],
-  ['شركات الخدمة', 'Service Companies'],
-
-  // Meetings AI View
-  ['مساعد اجتماعات الأحد والأربعاء الذكي', 'Sunday & Wednesday AI Meeting Copilot'],
-  ['بدء الاستماع الحي', 'Start Live Listening'],
-  ['إيقاف الاستماع', 'Stop Listening'],
-  ['تحليل واستخراج التحديثات والمهام', 'Analyze & Extract Task Updates'],
-  ['اعتماد وتطبيق الكل', 'Approve & Apply All'],
-  ['رفع ملف نص الاجتماع', 'Upload Teams Transcript'],
-
-  // Schedule, Rollout, Procurement, CMDB, Operations, Governance
   ['الجدول الزمني والمسار الحرج', 'Master Schedule & Critical Path'],
   ['خطة المواقع الـ 11 والفرق الميدانية', '11-Zone Rollout & Field Crews'],
   ['خريطة المشاعر التفاعلية', 'Interactive Mashaer Map'],
@@ -102,70 +130,9 @@ const PHRASE_PAIRS: [string, string][] = [
   ['غرفة العمليات وبلاغات SLA', 'Operations NOC & SLA Tickets'],
   ['الحوكمة، الفريق، المخاطر الحرجة، ونقاط دعم الوزارة', 'Governance, Team, Critical Risks & Ministry Support'],
   ['قيادات المشروع ونقاط الاتصال الرئيسية', 'Project Leadership & Key Contacts'],
-  ['خطة الفرق الميدانية حسب المنطقة', 'Field Crews by Work Area'],
-  ['خطة التدرج الشهري للفرق', 'Monthly Crew Ramp-Up Plan'],
-  ['القرارات القيادية المفتوحة', 'Open Executive Decisions'],
-  ['سجل المخاطر الحرجة', 'Critical Risk Register'],
-  ['المراحل التنفيذية والمسار الحرج', 'Execution Phases & Critical Path'],
-  ['المعالم الرئيسية وبوابات القرار', 'Key Milestones & Decision Gates'],
-  ['نوافذ التنفيذ والتجميد الزمني', 'Execution & Freeze Windows'],
-  ['إضافة مرحلة جديدة', 'Add Phase'],
-  ['إضافة معلم جديد', 'Add Milestone'],
-  ['إضافة موقع جديد', 'Add Zone'],
-  ['إضافة نقطة جديدة', 'Add Field Point'],
-  ['إضافة حزمة مشتريات', 'Add Procurement Package'],
-  ['إضافة دفعة سايكو', 'Add Seiko Batch'],
-  ['إضافة دفعة مايلسايت', 'Add Milesight Lot'],
-  ['إضافة عرض محلي', 'Add Local Quote'],
-  ['إضافة أصل جديد', 'Add Asset'],
-  ['إضافة بلاغ جديد', 'Add Ticket'],
-  ['إضافة خطر جديد', 'Add Risk'],
-  ['إضافة افتراض', 'Add Assumption'],
-  ['إضافة مسؤول', 'Add Lead'],
-  ['دفعات قارئات سايكو', 'Seiko RFID Batches'],
-  ['دفعات مايلسايت لإنترنت الأشياء', 'Milesight IoT Lots'],
-  ['العروض المحلية والمستلزمات', 'Local Quotes & Accessories'],
-  ['موديلات الكاميرات', 'Camera Models'],
-  ['حزم المشتريات والاعتمادات', 'Procurement Packages & Approvals'],
-  ['نقاط المسح والتركيب المرمّزة', 'Coded Survey & Rollout Points'],
-  ['فحص الجاهزية والاعتماد', 'Readiness & Acceptance Checklist'],
-  ['قائمة التحقق الميدانية', 'Field Checklist'],
-  ['المخاطر والافتراضات', 'Risks & Assumptions'],
-  ['نقاط دعم الوزارة', 'Ministry Support Items'],
-  ['مسار الاستضافة (أفاقي أم علم)', 'Hosting Path (AFAQY vs Elm)'],
-  ['الفريق والمسؤوليات', 'Team & Responsibilities'],
-  ['بلاغات الأعطال و SLA', 'Incident Tickets & SLA'],
-  ['لوحة تحكم المخيمات', 'Camp Control Panel'],
-  ['التجارب الفنية والديموهات', 'Technical Trials & Demos'],
-  ['تصدير Excel الشامل', 'Export Master Excel'],
-  ['استيراد Excel الشامل', 'Import Master Excel'],
-  ['سحب من OneDrive المحلي', 'Pull Local OneDrive'],
-  ['إضافة مهمة جديدة', 'Add New Task'],
-  ['تعديل سريع', 'Quick Edit'],
-  ['نسبة الإنجاز', 'Completion'],
-  ['تاريخ البداية', 'Start Date'],
-  ['تاريخ النهاية', 'End Date'],
-  ['المتبقي', 'Remaining'],
-  ['الإجمالي', 'Total'],
-  ['المرصود', 'Surveyed'],
-  ['المركّب', 'Installed'],
-  ['المعتمد', 'Accepted'],
-  ['جاهز للتركيب', 'Site Ready'],
-  ['الموقع', 'Site'],
-  ['المنطقة', 'Zone'],
-  ['المورد', 'Vendor'],
-  ['الكمية', 'Quantity'],
-  ['الوصف', 'Description'],
-  ['الأولوية', 'Priority'],
-  ['الخطورة', 'Severity'],
-  ['تعديل', 'Edit'],
-  ['حذف', 'Delete'],
-  ['إضافة', 'Add'],
-  ['طباعة', 'Print'],
-  ['تفاصيل', 'Details'],
-  ['الكل', 'All'],
+  ['إدارة كاملة (إضافة / تعديل / حذف / طي وتكبير) لفريق القيادة، التوظيف، المخاطر، الافتراضات، وقرارات الوزارة', 'Full CRUD management for leadership, staffing, risks, assumptions & Ministry decisions'],
 
-  // Common Statuses & Short Labels
+  // Exact Short Labels & Badges (Safe because EXACT-MATCH ONLY!)
   ['قيد التنفيذ', 'In Progress'],
   ['قيد الانتظار', 'Pending'],
   ['متأخر عن الاستحقاق', 'Overdue'],
@@ -186,39 +153,24 @@ const PHRASE_PAIRS: [string, string][] = [
   ['الرياض', 'Riyadh'],
   ['جدة', 'Jeddah'],
   ['دمام', 'Dammam'],
-  ['مخيمات منى وعرفات', 'Mina & Arafat Camps'],
-  ['ممرات منى وعرفات', 'Mina & Arafat Corridors'],
-  ['مخيمات منى', 'Mina Camps'],
-  ['مخيمات عرفات', 'Arafat Camps'],
-  ['ممرات منى', 'Mina Corridors'],
-  ['ممرات عرفات', 'Arafat Corridors'],
-  ['المسجد الحرام', 'Holy Haram'],
-  ['الجمرات والقطار', 'Jamarat & Rail'],
-  ['كاميرات الوزارة', 'Ministry Cameras'],
-  ['ويب + EXE', 'Web + EXE'],
   ['محمد شكري', 'Mohamed Shokry'],
   ['مصطفى مجدي', 'Mostafa Magdy'],
   ['سيد لاشين', 'Sayed Lashin'],
   ['محمد صفوت', 'Mohamed Safwat'],
   ['محمد شعراوي', 'Mohamed Shaarawy'],
-  ['الوزارة', 'Ministry'],
-  ['أفاقي', 'AFAQY'],
-  ['بديل', 'Backup'],
-  ['مشترك', 'Shared'],
-];
+]);
 
 const originalTextMap = new WeakMap<Text, string>();
 const originalPlaceholderMap = new WeakMap<Element, string>();
 
-function translateText(src: string): string {
-  if (!/[\u0600-\u06FF]/.test(src)) return src;
-  let out = src;
-  for (const [ar, en] of PHRASE_PAIRS) {
-    if (out.includes(ar)) {
-      out = out.split(ar).join(en);
-    }
+function translateExact(src: string): string {
+  const trimmed = src.trim();
+  if (!trimmed || !/[\u0600-\u06FF]/.test(trimmed)) return src;
+  const hit = EXACT_EN_MAP.get(trimmed);
+  if (hit) {
+    return src.replace(trimmed, hit);
   }
-  return out;
+  return src;
 }
 
 function applyTranslationToSubtree(root: Node, toEnglish: boolean) {
@@ -230,11 +182,9 @@ function applyTranslationToSubtree(root: Node, toEnglish: boolean) {
     if (toEnglish) {
       const current = node.nodeValue || '';
       if (!/[\u0600-\u06FF]/.test(current)) continue;
-      if (!originalTextMap.has(node)) {
-        originalTextMap.set(node, current);
-      }
-      const next = translateText(current);
+      const next = translateExact(current);
       if (next !== current) {
+        if (!originalTextMap.has(node)) originalTextMap.set(node, current);
         node.nodeValue = next;
       }
     } else {
@@ -251,10 +201,10 @@ function applyTranslationToSubtree(root: Node, toEnglish: boolean) {
     inputs.forEach((el) => {
       const ph = el.getAttribute('placeholder') || '';
       if (toEnglish) {
-        if (/[\u0600-\u06FF]/.test(ph)) {
+        const next = translateExact(ph);
+        if (next !== ph) {
           if (!originalPlaceholderMap.has(el)) originalPlaceholderMap.set(el, ph);
-          const next = translateText(ph);
-          if (next !== ph) el.setAttribute('placeholder', next);
+          el.setAttribute('placeholder', next);
         }
       } else {
         const orig = originalPlaceholderMap.get(el);
@@ -278,9 +228,7 @@ export function useBilingualDomSync(lang: 'ar' | 'en') {
     }
 
     let rafId = 0;
-    const run = () => {
-      applyTranslationToSubtree(root, true);
-    };
+    const run = () => applyTranslationToSubtree(root, true);
     run();
 
     const observer = new MutationObserver(() => {
