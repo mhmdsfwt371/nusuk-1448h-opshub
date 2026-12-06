@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nusuk-opshub-1448h-v4.6';
+const CACHE_NAME = 'nusuk-opshub-1448h-v4.7';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

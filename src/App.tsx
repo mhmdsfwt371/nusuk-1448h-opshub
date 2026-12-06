@@ -59,6 +59,7 @@ import { SyncExportView } from './components/SyncExportView';
 import { pullStateFromGitHub, pushStateToGitHub } from './utils/githubSync';
 import { exportProjectToExcel } from './utils/exporters';
 import { buildDailyExecutiveBrief } from './utils/dailyBrief';
+import { useBilingualDomSync } from './utils/enDictionary';
 
 const STORAGE_KEY = 'afaqy_nusuk_1448h_opshub_state_v3';
 const SYNC_KEY = 'afaqy_nusuk_1448h_sync_cfg_v2';
@@ -186,6 +187,7 @@ export default function App() {
   const [darkMode, setDarkMode] = useState<boolean>(initialPrefs.darkMode);
   const [lang, setLang] = useState<'ar' | 'en'>(initialPrefs.lang);
   const isEn = lang === 'en';
+  useBilingualDomSync(lang);
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [taskSearchSeed, setTaskSearchSeed] = useState<string>('');
