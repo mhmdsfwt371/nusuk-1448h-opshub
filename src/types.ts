@@ -519,18 +519,22 @@ declare global {
         portalUrl?: string;
         email: string;
         password: string;
+        remember?: boolean;
       }) => Promise<{
         ok: boolean;
         error?: string;
         summary?: Partial<PortalTelemetry>;
         rawCounts?: Record<string, number>;
       }>;
+      savePortalCreds?: (creds: { email: string; password: string }) => Promise<{ ok: boolean; error?: string }>;
+      loadPortalCreds?: () => Promise<{ ok: boolean; email: string; hasSavedPassword: boolean }>;
       readOneDriveTasks: (filePath: string) => Promise<{
         ok: boolean;
         error?: string;
         base64?: string;
         mtime?: string;
       }>;
+      getGitHubCliToken?: () => Promise<{ ok: boolean; token: string }>;
     };
   }
 }

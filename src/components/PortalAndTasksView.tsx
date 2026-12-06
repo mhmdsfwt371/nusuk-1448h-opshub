@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -143,8 +143,21 @@ export const PortalAndTasksView: React.FC<Props> = ({
 }) => {
   const [mainTab, setMainTab] = useState<'portal' | 'tasks'>('portal');
   const [password, setPassword] = useState('');
+  const [hasSavedCreds, setHasSavedCreds] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  useEffect(() => {
+    if (window.nusukDesktop?.loadPortalCreds) {
+      window.nusukDesktop.loadPortalCreds().then((res) => {
+        if (res.ok && res.hasSavedPassword) {
+          setHasSavedCreds(true);
+          if (res.email && !portalEmail) onSavePortalEmail(res.email);
+        }
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Tasks filters & CRUD
   const [trackFilter, setTrackFilter] = useState<string>('all');
@@ -209,21 +222,23 @@ export const PortalAndTasksView: React.FC<Props> = ({
   // Live API Pull from https://survey.nusukcard.net/api
   const handlePortalApiSync = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!portalEmail.trim() || !password) {
+    if (!portalEmail.trim() || (!password && !hasSavedCreds)) {
       setNotice({ ok: false, msg: 'أدخل البريد الإلكتروني وكلمة المرور الخاصة ببوابة survey.nusukcard.net أولاً.' });
       return;
     }
     setSyncBusy(true);
     setNotice(null);
     try {
-      // 1. If running inside NusukOpsHub-1448H.exe (Electron IPC), bypasses CORS natively
+      // 1. If running inside NusukOpsHub-1448H.exe (Electron IPC), bypasses CORS natively & remembers encrypted creds
       if (window.nusukDesktop?.syncPortalApi) {
         const res = await window.nusukDesktop.syncPortalApi({
           portalUrl: pt.portalUrl,
           email: portalEmail.trim(),
           password,
+          remember: true,
         });
         if (!res.ok) throw new Error(res.error || 'فشل الاتصال بالبوابة');
+        if (password) setHasSavedCreds(true);
         onMutate((s) => ({
           ...s,
           portalTelemetry: {
@@ -234,7 +249,7 @@ export const PortalAndTasksView: React.FC<Props> = ({
         }));
         setNotice({
           ok: true,
-          msg: `تم السحب الحي عبر API بوابة survey.nusukcard.net بنجاح! (${JSON.stringify(res.rawCounts ?? {})})`,
+          msg: `✓ تم السحب الحي عبر API بوابة survey.nusukcard.net بنجاح وحفظ الحساب مشفرًا على جهازك! (${JSON.stringify(res.rawCounts ?? {})})`,
         });
         return;
       }
@@ -417,13 +432,16 @@ export const PortalAndTasksView: React.FC<Props> = ({
               </div>
               <div className="lg:col-span-4">
                 <label className="block font-semibold mb-1 flex items-center gap-1">
-                  <Lock className="w-3 h-3 text-emerald-500" /> كلمة المرور (تُستخدم لحظيًا لجلب Token دون تخزين سحابي)
+                  <Lock className="w-3 h-3 text-emerald-500" />{' '}
+                  {hasSavedCreds
+                    ? '✓ كلمة المرور محفوظة ومشفّرة على جهازك (اضغط سحب مباشر)'
+                    : 'كلمة المرور (تُحفظ مشفرة على جهازك فقط — لا تُرفع على GitHub)'}
                 </label>
                 <input
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder={hasSavedCreds ? 'محفوظة ومشفرة محلياً — اتركه فارغاً للسحب المباشر' : '••••••••'}
                   dir="ltr"
                   className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-mono"
                 />

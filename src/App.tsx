@@ -139,7 +139,7 @@ function loadSyncConfig(): GitHubSyncConfig {
     oneDriveTasksPath: DEFAULT_ONEDRIVE_PATH,
     portalEmail: 'mohammed.safwat@afaqy.com',
     geminiApiKey: '',
-    autoPullOnStart: false,
+    autoPullOnStart: true,
   };
 }
 
@@ -208,6 +208,35 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Automatic cloud pull on startup so Web & EXE stay in sync with GitHub
+  useEffect(() => {
+    if (!syncConfig.owner || !syncConfig.repo || !syncConfig.filePath) return;
+    let cancelled = false;
+    pullStateFromGitHub(syncConfig)
+      .then(({ state: pulled, sha }) => {
+        if (cancelled || !pulled || !Array.isArray(pulled.pmTasks)) return;
+        const remoteTs = new Date(pulled.lastUpdated || 0).getTime();
+        const localTs = new Date(state.lastUpdated || 0).getTime();
+        if (remoteTs > localTs) {
+          setState(pulled);
+          setQuickSyncMsg('✓ تم التحديث تلقائيًا من GitHub');
+          setTimeout(() => setQuickSyncMsg(null), 3500);
+        }
+        setSyncConfig((p) => ({
+          ...p,
+          lastSyncedAt: new Date().toISOString(),
+          ...(sha ? { lastSyncedSha: sha } : {}),
+        }));
+      })
+      .catch(() => {
+        // offline or first run before cloud state exists
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const mutate = (updater: (prev: ProjectState) => ProjectState, updatedBy?: string) => {
@@ -326,7 +355,8 @@ export default function App() {
   };
 
   const handleQuickPush = async () => {
-    if (!syncConfig.token) {
+    const hasLocalCliBridge = Boolean(window.nusukDesktop?.getGitHubCliToken);
+    if (!syncConfig.token && !hasLocalCliBridge) {
       setQuickSyncMsg('أدخل GitHub Token مرة واحدة هنا لتفعيل الرفع السحابي');
       setTimeout(() => setQuickSyncMsg(null), 4000);
       setActiveTab('sync');
@@ -335,7 +365,7 @@ export default function App() {
     try {
       const { syncedAt, newSha } = await pushStateToGitHub(syncConfig, state);
       setSyncConfig((p) => ({ ...p, lastSyncedAt: syncedAt, lastSyncedSha: newSha }));
-      setQuickSyncMsg('✓ تم رفع التحديث بنجاح لباقي الفريق');
+      setQuickSyncMsg('✓ تم رفع التحديث بنجاح على GitHub لباقي الفريق');
       setTimeout(() => setQuickSyncMsg(null), 3500);
     } catch {
       setQuickSyncMsg('تعذر الرفع — راجع إعدادات GitHub في شاشة المزامنة');
@@ -692,7 +722,7 @@ export default function App() {
                 <ShokryQuickUpdatePanel
                   state={state}
                   oneDrivePath={syncConfig.oneDriveTasksPath || DEFAULT_ONEDRIVE_PATH}
-                  hasGitHubToken={Boolean(syncConfig.token)}
+                  hasGitHubToken={Boolean(syncConfig.token || window.nusukDesktop?.getGitHubCliToken)}
                   initialSearchQuery={taskSearchSeed}
                   onMutate={mutate}
                   onPushToGitHub={handleQuickPush}

@@ -33,6 +33,15 @@ export async function pullStateFromGitHub(
   }
   const res = await fetch(url, { headers });
   if (!res.ok) {
+    // Fallback to raw.githubusercontent.com for public repos (avoids unauthenticated API rate limits)
+    if (!config.token) {
+      const rawUrl = `https://raw.githubusercontent.com/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/${encodeURIComponent(config.branch || 'main')}/${config.filePath}?t=${Date.now()}`;
+      const rawRes = await fetch(rawUrl);
+      if (rawRes.ok) {
+        const parsed = (await rawRes.json()) as ProjectState;
+        return { state: parsed, sha: '' };
+      }
+    }
     throw new Error(`فشل السحب من GitHub (رمز ${res.status}): تأكد من اسم المستودع ووجود الملف أو صلاحية الرمز.`);
   }
   const json = await res.json();
@@ -48,13 +57,20 @@ export async function pushStateToGitHub(
   state: ProjectState,
   commitNote = ''
 ): Promise<{ syncedAt: string; newSha: string }> {
-  if (!config.owner || !config.repo || !config.filePath || !config.token) {
+  let effectiveToken = config.token?.trim() || '';
+  if (!effectiveToken && window.nusukDesktop?.getGitHubCliToken) {
+    const cli = await window.nusukDesktop.getGitHubCliToken();
+    if (cli.ok && cli.token) {
+      effectiveToken = cli.token;
+    }
+  }
+  if (!config.owner || !config.repo || !config.filePath || !effectiveToken) {
     throw new Error('للحفظ على GitHub يلزم إدخال المالك والمستودع ورمز الوصول الشخصي (Fine-Grained PAT).');
   }
   const url = `https://api.github.com/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${config.filePath}`;
   const headers = {
     Accept: 'application/vnd.github+json',
-    Authorization: `Bearer ${config.token}`,
+    Authorization: `Bearer ${effectiveToken}`,
     'Content-Type': 'application/json',
   };
 

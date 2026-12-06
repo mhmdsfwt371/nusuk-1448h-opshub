@@ -1,8 +1,10 @@
-const { app, BrowserWindow, Menu, shell, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, ipcMain, safeStorage } = require('electron');
+const { execFile } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 
 const CONFIG_PATH = path.join(app.getPath('userData'), 'desktop-config.json');
+const PORTAL_CREDS_PATH = path.join(app.getPath('userData'), 'portal-creds.json');
 const DEFAULT_REMOTE_URL = 'https://mhmdsfwt371.github.io/nusuk-1448h-opshub/';
 
 function readConfig() {
@@ -20,14 +22,83 @@ function saveConfig(cfg) {
   } catch {}
 }
 
-// IPC 1: Direct CORS-free API sync with https://survey.nusukcard.net/api
-ipcMain.handle('portal:sync', async (_evt, { portalUrl, email, password }) => {
+function readSavedPortalCreds() {
   try {
+    if (!fs.existsSync(PORTAL_CREDS_PATH)) return null;
+    const raw = JSON.parse(fs.readFileSync(PORTAL_CREDS_PATH, 'utf-8'));
+    let password = '';
+    if (raw.encryptedPassword && safeStorage.isEncryptionAvailable()) {
+      password = safeStorage.decryptString(Buffer.from(raw.encryptedPassword, 'base64'));
+    } else if (raw.plainPassword) {
+      password = raw.plainPassword;
+    }
+    return { email: raw.email || '', password, hasSavedPassword: Boolean(password) };
+  } catch {
+    return null;
+  }
+}
+
+ipcMain.handle('portal:saveCreds', async (_evt, { email, password }) => {
+  try {
+    const payload = { email: String(email || '').trim() };
+    if (password) {
+      if (safeStorage.isEncryptionAvailable()) {
+        payload.encryptedPassword = safeStorage.encryptString(String(password)).toString('base64');
+      } else {
+        payload.plainPassword = String(password);
+      }
+    }
+    fs.writeFileSync(PORTAL_CREDS_PATH, JSON.stringify(payload, null, 2), 'utf-8');
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Save failed' };
+  }
+});
+
+ipcMain.handle('portal:loadCreds', async () => {
+  const saved = readSavedPortalCreds();
+  return saved ? { ok: true, email: saved.email, hasSavedPassword: saved.hasSavedPassword } : { ok: false, email: '', hasSavedPassword: false };
+});
+
+// IPC 0: Seamless GitHub CLI token bridge (uses local gh auth on user's Windows PC — never stored in repo!)
+ipcMain.handle('github:getCliToken', async () => {
+  return new Promise((resolve) => {
+    execFile('gh', ['auth', 'token'], { windowsHide: true, timeout: 6000 }, (err, stdout) => {
+      if (err || !stdout || !stdout.trim()) {
+        resolve({ ok: false, token: '' });
+      } else {
+        resolve({ ok: true, token: stdout.trim() });
+      }
+    });
+  });
+});
+
+// IPC 1: Direct CORS-free API sync with https://survey.nusukcard.net/api
+ipcMain.handle('portal:sync', async (_evt, { portalUrl, email, password, remember }) => {
+  try {
+    const saved = readSavedPortalCreds();
+    const effectiveEmail = String(email || saved?.email || '').trim();
+    const effectivePassword = String(password || saved?.password || '');
+    if (!effectiveEmail || !effectivePassword) {
+      return { ok: false, error: 'الرجاء إدخال البريد الإلكتروني وكلمة المرور لحساب بوابة المسح.' };
+    }
+    if (remember && password) {
+      try {
+        const payload = { email: effectiveEmail };
+        if (safeStorage.isEncryptionAvailable()) {
+          payload.encryptedPassword = safeStorage.encryptString(effectivePassword).toString('base64');
+        } else {
+          payload.plainPassword = effectivePassword;
+        }
+        fs.writeFileSync(PORTAL_CREDS_PATH, JSON.stringify(payload, null, 2), 'utf-8');
+      } catch {}
+    }
+
     const base = String(portalUrl || 'https://survey.nusukcard.net').replace(/\/$/, '');
     const loginRes = await fetch(`${base}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email: effectiveEmail, password: effectivePassword }),
     });
     if (!loginRes.ok) {
       return { ok: false, error: `فشل تسجيل الدخول في البوابة (رمز ${loginRes.status})` };

@@ -1,7 +1,7 @@
 node_modules/
 dist/
 release-desktop/
-data/*.json
+data/local-*.json
 .env
 .env.local
 *.log
