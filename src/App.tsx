@@ -458,7 +458,7 @@ export default function App() {
             <div className="truncate">
               <div className="font-black text-sm leading-tight">Nusuk OpsHub</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                {isEn ? 'Hajj 1448H · Simple v4.6' : 'حج 1448هـ · مبسّط v4.6'}
+                {isEn ? 'Hajj 1448H · Simple v4.8' : 'حج 1448هـ · مبسّط v4.8'}
               </div>
             </div>
           </div>
