@@ -7,7 +7,9 @@ import {
   CloudDownload,
   CloudLightning,
   CloudUpload,
+  Copy,
   Cpu,
+  Globe,
   Layers,
   LayoutDashboard,
   Map,
@@ -56,6 +58,7 @@ import { TeamRosterView } from './components/TeamRosterView';
 import { SyncExportView } from './components/SyncExportView';
 import { pullStateFromGitHub, pushStateToGitHub } from './utils/githubSync';
 import { exportProjectToExcel } from './utils/exporters';
+import { buildDailyExecutiveBrief } from './utils/dailyBrief';
 
 const STORAGE_KEY = 'afaqy_nusuk_1448h_opshub_state_v3';
 const SYNC_KEY = 'afaqy_nusuk_1448h_sync_cfg_v2';
@@ -66,38 +69,42 @@ const DEFAULT_ONEDRIVE_PATH =
 const MAIN_NAV: {
   id: SimpleNavTab;
   label: string;
+  labelEn: string;
   short: string;
+  shortEn: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
-  { id: 'overview', label: 'النظرة العامة', short: 'الرئيسية', icon: LayoutDashboard },
-  { id: 'tasks_survey', label: 'المسح والمهام (81)', short: 'المهام', icon: CloudLightning },
-  { id: 'execution', label: 'التنفيذ والتوريد', short: 'التنفيذ', icon: Layers },
-  { id: 'meetings', label: 'اجتماع الأحد والأربعاء', short: 'الاجتماعات', icon: Bot },
-  { id: 'sync', label: 'المزامنة والفريق', short: 'المزامنة', icon: CloudCog },
+  { id: 'overview', label: 'النظرة العامة', labelEn: 'Executive Overview', short: 'الرئيسية', shortEn: 'Overview', icon: LayoutDashboard },
+  { id: 'tasks_survey', label: 'المسح والمهام (81)', labelEn: 'Survey & Tasks (81)', short: 'المهام', shortEn: 'Tasks', icon: CloudLightning },
+  { id: 'execution', label: 'التنفيذ والفرق والتوريد', labelEn: 'Execution, Teams & Supply', short: 'التنفيذ', shortEn: 'Execution', icon: Layers },
+  { id: 'meetings', label: 'اجتماع الأحد والأربعاء', labelEn: 'Sun/Wed Meetings AI', short: 'الاجتماعات', shortEn: 'Meetings', icon: Bot },
+  { id: 'sync', label: 'المزامنة والفريق', labelEn: 'Sync & Exports', short: 'المزامنة', shortEn: 'Sync', icon: CloudCog },
 ];
 
-const EXECUTION_SUBS: { id: ExecutionSubTab; label: string; icon: React.FC<{ className?: string }> }[] = [
-  { id: 'team_roster', label: 'الفرق والأشخاص', icon: Users },
-  { id: 'schedule', label: 'الجدول P6', icon: CalendarRange },
-  { id: 'field', label: 'المواقع الـ 11', icon: Package },
-  { id: 'map', label: 'خريطة المشاعر', icon: Map },
-  { id: 'mobile', label: 'تطبيق الفني', icon: Smartphone },
-  { id: 'procurement', label: 'التوريد', icon: Truck },
-  { id: 'assets', label: 'الأصول CMDB', icon: Cpu },
-  { id: 'operations', label: 'العمليات SLA', icon: Activity },
-  { id: 'governance', label: 'الفريق والمخاطر', icon: ShieldCheck },
+const EXECUTION_SUBS: { id: ExecutionSubTab; label: string; labelEn: string; icon: React.FC<{ className?: string }> }[] = [
+  { id: 'team_roster', label: 'الفرق والأشخاص', labelEn: 'Team Roster', icon: Users },
+  { id: 'schedule', label: 'الجدول P6', labelEn: 'Schedule P6', icon: CalendarRange },
+  { id: 'field', label: 'المواقع الـ 11', labelEn: '11 Zones', icon: Package },
+  { id: 'map', label: 'خريطة المشاعر', labelEn: 'Mashaer Map', icon: Map },
+  { id: 'mobile', label: 'تطبيق الفني', labelEn: 'Field App', icon: Smartphone },
+  { id: 'procurement', label: 'الموردون والتوريد', labelEn: 'Vendors & Supply', icon: Truck },
+  { id: 'assets', label: 'الأصول CMDB', labelEn: 'Assets CMDB', icon: Cpu },
+  { id: 'operations', label: 'العمليات SLA', labelEn: 'Operations SLA', icon: Activity },
+  { id: 'governance', label: 'المخاطر والحوكمة', labelEn: 'Risks & Governance', icon: ShieldCheck },
 ];
 
 const DESIGN_MODES: {
   id: DesignMode;
   label: string;
+  labelEn: string;
   desc: string;
+  descEn: string;
   icon: React.FC<{ className?: string }>;
 }[] = [
-  { id: 'royal', label: 'ملكي تنفيذي', desc: 'بطاقات قابلة للفتح وهادئ', icon: LayoutDashboard },
-  { id: 'warroom', label: 'غرفة عمليات', desc: 'داكن حي + Bento + TV Mode', icon: Radio },
-  { id: 'glass', label: 'زجاجي عصري', desc: 'شريط عائم + تركيز بدون زحام', icon: Sparkles },
-  { id: 'story', label: 'عرض شرائح', desc: '5 شرائح تفاعلية للاجتماعات', icon: Presentation },
+  { id: 'royal', label: 'ملكي تنفيذي', labelEn: 'Royal', desc: 'بطاقات قابلة للفتح وهادئ', descEn: 'Calm expandable KPI cards', icon: LayoutDashboard },
+  { id: 'warroom', label: 'غرفة عمليات', labelEn: 'War-Room', desc: 'داكن حي + Bento + TV Mode', descEn: 'Dark HUD + Bento + TV Mode', icon: Radio },
+  { id: 'glass', label: 'زجاجي عصري', labelEn: 'Glass', desc: 'شريط عائم + تركيز بدون زحام', descEn: 'Floating Dock + Spotlight', icon: Sparkles },
+  { id: 'story', label: 'عرض شرائح', labelEn: 'Slides', desc: '5 شرائح تفاعلية للاجتماعات', descEn: '5-slide live presentation', icon: Presentation },
 ];
 
 const ACCENTS: { id: AccentPalette; label: string; swatch: string }[] = [
@@ -153,14 +160,17 @@ function loadSyncConfig(): GitHubSyncConfig {
   };
 }
 
-function loadUiPrefs(): { designMode: DesignMode; accent: AccentPalette; darkMode: boolean } {
+function loadUiPrefs(): { designMode: DesignMode; accent: AccentPalette; darkMode: boolean; lang: 'ar' | 'en' } {
   try {
     const raw = localStorage.getItem(PREF_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const p = JSON.parse(raw);
+      return { designMode: p.designMode || 'royal', accent: p.accent || 'emerald', darkMode: Boolean(p.darkMode), lang: p.lang === 'en' ? 'en' : 'ar' };
+    }
   } catch {
     // ignore
   }
-  return { designMode: 'royal', accent: 'emerald', darkMode: false };
+  return { designMode: 'royal', accent: 'emerald', darkMode: false, lang: 'ar' };
 }
 
 export default function App() {
@@ -174,6 +184,8 @@ export default function App() {
   const [designMode, setDesignMode] = useState<DesignMode>(initialPrefs.designMode);
   const [accent, setAccent] = useState<AccentPalette>(initialPrefs.accent);
   const [darkMode, setDarkMode] = useState<boolean>(initialPrefs.darkMode);
+  const [lang, setLang] = useState<'ar' | 'en'>(initialPrefs.lang);
+  const isEn = lang === 'en';
   const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [taskSearchSeed, setTaskSearchSeed] = useState<string>('');
@@ -197,17 +209,20 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(PREF_KEY, JSON.stringify({ designMode, accent, darkMode }));
+      localStorage.setItem(PREF_KEY, JSON.stringify({ designMode, accent, darkMode, lang }));
     } catch {}
-  }, [designMode, accent, darkMode]);
+  }, [designMode, accent, darkMode, lang]);
 
-  // Apply dark mode + accent CSS variables to document root
+  // Apply dark mode + accent CSS variables + AR/EN direction to document root
   const effectiveDark = designMode === 'warroom' ? true : darkMode;
   useEffect(() => {
     document.documentElement.classList.toggle('dark', effectiveDark);
     document.documentElement.setAttribute('data-accent', accent);
     document.documentElement.setAttribute('data-design', designMode);
-  }, [effectiveDark, accent, designMode]);
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = lang;
+    document.body.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [effectiveDark, accent, designMode, lang]);
 
   // Global Ctrl+K shortcut for instant search
   useEffect(() => {
@@ -397,6 +412,21 @@ export default function App() {
     setActiveTab('tasks_survey');
   };
 
+  const handleCopyDailyBrief = async () => {
+    const text = buildDailyExecutiveBrief(state, lang);
+    try {
+      await navigator.clipboard.writeText(text);
+      setQuickSyncMsg(
+        isEn
+          ? '✓ Daily Executive Brief copied — ready to paste in WhatsApp / Email!'
+          : '✓ تم نسخ التقرير اليومي — جاهز للصق في واتساب أو الإيميل!'
+      );
+      setTimeout(() => setQuickSyncMsg(null), 4000);
+    } catch {
+      window.prompt(isEn ? 'Copy Daily Brief:' : 'انسخ التقرير اليومي:', text);
+    }
+  };
+
   const showSidebar = designMode === 'royal' || designMode === 'warroom';
   const showFloatingDock = designMode === 'glass';
   const canvasClass =
@@ -444,7 +474,7 @@ export default function App() {
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
+                  <span>{isEn ? item.labelEn : item.label}</span>
                 </button>
               );
             })}
@@ -552,11 +582,13 @@ export default function App() {
             <button
               onClick={() => setSearchOpen(true)}
               className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 hover:border-emerald-500 text-xs text-slate-500 dark:text-slate-300 transition"
-              title="بحث سريع في كل المهام والمواقع والتوريد (Ctrl+K)"
+              title={isEn ? 'Search vendors, people, tasks, assets (Ctrl+K)' : 'ابحث باسم مورد، شخص/Aux، مهمة، أصل (Ctrl+K)'}
             >
               <Search className="w-3.5 h-3.5 accent-text" />
-              <span className="hidden sm:inline">ابحث عن أي معلومة أو مهمة...</span>
-              <span className="sm:hidden">بحث</span>
+              <span className="hidden sm:inline">
+                {isEn ? 'Search vendor, staff, task, asset...' : 'ابحث باسم مورد، موظف، مهمة، أصل...'}
+              </span>
+              <span className="sm:hidden">{isEn ? 'Search' : 'بحث'}</span>
               <kbd className="hidden md:inline px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono">
                 Ctrl+K
               </kbd>
@@ -581,7 +613,7 @@ export default function App() {
                     <button
                       key={dm.id}
                       onClick={() => setDesignMode(dm.id)}
-                      title={dm.desc}
+                      title={isEn ? dm.descEn : dm.desc}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition ${
                         active
                           ? 'accent-bg text-white shadow-sm'
@@ -589,7 +621,7 @@ export default function App() {
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
-                      {dm.label}
+                      {isEn ? dm.labelEn : dm.label}
                     </button>
                   );
                 })}
@@ -685,6 +717,26 @@ export default function App() {
               </button>
             </div>
 
+            {/* 1-Click WhatsApp/Email Daily Brief */}
+            <button
+              onClick={handleCopyDailyBrief}
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 text-[11px] font-extrabold hover:opacity-90 transition"
+              title={isEn ? 'Copy formatted WhatsApp / Email executive brief' : 'نسخ ملخص تنفيذي يومي جاهز للواتساب أو الإيميل'}
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>{isEn ? 'Daily Brief' : 'تقرير اليوم'}</span>
+            </button>
+
+            {/* Live AR / EN Language Toggle */}
+            <button
+              onClick={() => setLang((l) => (l === 'ar' ? 'en' : 'ar'))}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-black hover:border-emerald-500 transition"
+              title="تبديل اللغة عربي / English"
+            >
+              <Globe className="w-3.5 h-3.5 accent-text" />
+              <span>{lang === 'ar' ? 'EN' : 'عربي'}</span>
+            </button>
+
             {designMode !== 'warroom' && (
               <button
                 onClick={() => setDarkMode((d) => !d)}
@@ -704,9 +756,15 @@ export default function App() {
               state={state}
               designMode={designMode}
               accent={accent}
+              lang={lang}
               onMutate={(u) => mutate(u)}
               onNavigate={setActiveTab}
+              onJumpExec={(sub) => {
+                setExecSubTab(sub);
+                setActiveTab('execution');
+              }}
               onOpenShokryMode={openShokryMode}
+              onCopyDailyBrief={handleCopyDailyBrief}
             />
           )}
 
@@ -778,7 +836,7 @@ export default function App() {
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
-                      {sub.label}
+                      {isEn ? sub.labelEn : sub.label}
                     </button>
                   );
                 })}

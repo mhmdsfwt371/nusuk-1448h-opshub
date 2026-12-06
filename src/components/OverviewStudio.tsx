@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Camera,
@@ -8,6 +9,7 @@ import {
   ChevronUp,
   Clock,
   CloudLightning,
+  Copy,
   Maximize2,
   Minimize2,
   MonitorPlay,
@@ -28,16 +30,19 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AccentPalette, DesignMode, ProjectState, SimpleNavTab } from '../types';
+import { AccentPalette, DesignMode, ExecutionSubTab, ProjectState, SimpleNavTab } from '../types';
 import { RadialGauge } from './ui';
 
 interface Props {
   state: ProjectState;
   designMode: DesignMode;
   accent: AccentPalette;
+  lang: 'ar' | 'en';
   onMutate: (updater: (prev: ProjectState) => ProjectState) => void;
   onNavigate: (tab: SimpleNavTab) => void;
+  onJumpExec: (sub: ExecutionSubTab) => void;
   onOpenShokryMode: () => void;
+  onCopyDailyBrief: () => void;
 }
 
 const ARAFAT_TS = new Date('2027-05-15T06:00:00+03:00').getTime();
@@ -56,10 +61,14 @@ function diffParts(targetTs: number, nowTs: number) {
 export const OverviewStudio: React.FC<Props> = ({
   state,
   designMode,
+  lang,
   onMutate,
   onNavigate,
+  onJumpExec,
   onOpenShokryMode,
+  onCopyDailyBrief,
 }) => {
+  const isEn = lang === 'en';
   const [nowTs, setNowTs] = useState(() => Date.now());
   const [expandedKpi, setExpandedKpi] = useState<'survey' | 'tasks' | 'field' | 'supply' | null>(null);
   const [chartTab, setChartTab] = useState<'staffing' | 'zones'>('staffing');
@@ -102,6 +111,49 @@ export const OverviewStudio: React.FC<Props> = ({
     state.haramEarlyStart.crewReady,
   ].filter(Boolean).length;
   const openDecisions = state.executiveDecisions.filter((d) => d.status !== 'approved').length;
+  const openCandidates = (state.teamRoster || []).filter((m) => m.status === 'candidate').length;
+  const openP1 = state.tickets.filter((t) => t.severity === 'P1' && t.status !== 'resolved').length;
+
+  const radarAlerts = [
+    ...(openDecisions > 0
+      ? [{
+          id: 'dec',
+          tone: 'amber' as const,
+          label: isEn ? `${openDecisions} Open Leadership Decisions` : `${openDecisions} قرارات قيادية مفتوحة`,
+          onClick: () => onJumpExec('governance'),
+        }]
+      : []),
+    ...(haramChecks < 3
+      ? [{
+          id: 'haram',
+          tone: 'sky' as const,
+          label: isEn ? `Haram 15 Dec Gate: ${haramChecks}/3 Ready` : `بوابة الحرم 15 ديسمبر: ${haramChecks}/3 جاهز`,
+          onClick: () => onNavigate('overview'),
+        }]
+      : []),
+    {
+      id: 'firmware',
+      tone: 'rose' as const,
+      label: isEn ? 'Milesight Firmware Condition (Before 10 Dec)' : 'شرط Firmware مايلسايت (قبل 10 ديسمبر)',
+      onClick: () => onJumpExec('procurement'),
+    },
+    ...(openCandidates > 0
+      ? [{
+          id: 'cand',
+          tone: 'emerald' as const,
+          label: isEn ? `${openCandidates} Open Candidate Slots` : `${openCandidates} شاغر مرشح للتوزيع`,
+          onClick: () => onJumpExec('team_roster'),
+        }]
+      : []),
+    ...(openP1 > 0
+      ? [{
+          id: 'p1',
+          tone: 'rose' as const,
+          label: isEn ? `${openP1} Critical P1 Ticket(s)` : `${openP1} بلاغ P1 حرج مفتوح`,
+          onClick: () => onJumpExec('operations'),
+        }]
+      : []),
+  ];
 
   const toggleHaramCheck = (key: 'permissionsReady' | 'stockReady' | 'crewReady') => {
     onMutate((s) => ({
@@ -761,32 +813,66 @@ export const OverviewStudio: React.FC<Props> = ({
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-amber-300 text-xs font-bold">
             <CheckCircle2 className="w-3.5 h-3.5" />
-            مشروع قارئات بطاقة نُسُك 1448هـ · أفاقي لتقنية المعلومات
+            {isEn ? 'Nusuk Card Readers 1448H · AFAQY Information Technology' : 'مشروع قارئات بطاقة نُسُك 1448هـ · أفاقي لتقنية المعلومات'}
           </div>
           <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
-            الملخص التنفيذي المبسّط — يوم عرفة بعد {arafat.days} يومًا
+            {isEn ? `Executive Overview — Arafat Day in ${arafat.days} Days` : `الملخص التنفيذي المبسّط — يوم عرفة بعد ${arafat.days} يومًا`}
           </h2>
           <p className="text-xs text-emerald-100/80">
-            حد إيقاف الأعمال: 14 أبريل 2027 (بعد {cutoff.days} يومًا) · اضغط على أي بطاقة بالأسفل لعرض تفاصيلها فورًا بدون زحام.
+            {isEn
+              ? `Install Cutoff: 14 Apr 2027 (${cutoff.days} days) · Click any card below to inspect details cleanly.`
+              : `حد إيقاف الأعمال: 14 أبريل 2027 (بعد ${cutoff.days} يومًا) · اضغط على أي بطاقة بالأسفل لعرض تفاصيلها فورًا بدون زحام.`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
+            onClick={onCopyDailyBrief}
+            className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black shadow-md transition inline-flex items-center gap-1.5"
+          >
+            <Copy className="w-4 h-4" />
+            {isEn ? 'Copy WhatsApp / Email Brief' : 'نسخ تقرير واتساب / إيميل اليوم'}
+          </button>
+          <button
             onClick={onOpenShokryMode}
             className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black shadow-md transition inline-flex items-center gap-1.5"
           >
             <Users className="w-4 h-4" />
-            تحديث الفريق (شكري / بديل)
+            {isEn ? 'Team Update (Shokry / Backup)' : 'تحديث الفريق (شكري / بديل)'}
           </button>
           <button
             onClick={() => onNavigate('tasks_survey')}
             className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition inline-flex items-center gap-1.5"
           >
             <CloudLightning className="w-4 h-4" />
-            البوابة و OneDrive
+            {isEn ? 'Portal & OneDrive' : 'البوابة و OneDrive'}
           </button>
         </div>
+      </div>
+
+      {/* Smart PM Action Radar Strip (What needs attention today?) */}
+      <div className="rounded-2xl px-4 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-black text-slate-700 dark:text-slate-200 ml-1">
+          <AlertTriangle className="w-4 h-4 text-amber-500" />
+          {isEn ? 'PM Action Radar:' : 'رادار القرارات اليوم:'}
+        </span>
+        {radarAlerts.map((al) => (
+          <button
+            key={al.id}
+            onClick={al.onClick}
+            className={`px-3 py-1 rounded-full text-[11px] font-extrabold border transition hover:scale-[1.02] ${
+              al.tone === 'rose'
+                ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                : al.tone === 'amber'
+                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+                : al.tone === 'sky'
+                ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800'
+                : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+            }`}
+          >
+            {al.label}
+          </button>
+        ))}
       </div>
 
       {/* 4 Interactive Click-to-Expand Executive KPI Cards */}

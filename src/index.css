@@ -36,10 +36,6 @@
     font-family: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
     scroll-behavior: smooth;
   }
-
-  body {
-    direction: rtl;
-  }
 }
 
 /* Custom sleek scrollbars */
