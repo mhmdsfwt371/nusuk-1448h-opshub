@@ -145,7 +145,7 @@ export const SyncExportView: React.FC<Props> = ({
     <div className="space-y-6">
       <SectionHeader
         title="مركز Excel الشامل، مزامنة GitHub، والتشغيل كـ (.exe + Web)"
-        subtitle="عدّل بياناتك من داخل الواجهة أو عبر ملف Excel واحد شامل (14 شيت)، وزامنها بضغطة زر بين برنامج الـ Desktop (.exe) وصفحة الويب على GitHub"
+        subtitle="عدّل بياناتك من داخل الواجهة أو عبر ملف Excel واحد شامل (16 شيت)، وزامنها بضغطة زر بين برنامج الـ Desktop (.exe) وصفحة الويب على GitHub"
       />
 
       {feedback && (
@@ -165,9 +165,9 @@ export const SyncExportView: React.FC<Props> = ({
 
       {/* Master Excel Round-Trip Hub */}
       <CollapsibleCard
-        title="منظومة Excel الشاملة ذهابًا وإيابًا (14 شيت متكامل — Import & Export)"
+        title="منظومة Excel الشاملة ذهابًا وإيابًا (16 شيت متكامل — Import & Export)"
         subtitle="صدّر ملف Excel الشامل، عدّل أي أرقام أو تواريخ أو أضف مئات الصفوف في أي شيت، ثم ارفعه ليحدّث البرنامج بالكامل"
-        badge="14 Sheets"
+        badge="16 Sheets"
         icon={<FileSpreadsheet className="w-5 h-5" />}
       >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -178,7 +178,7 @@ export const SyncExportView: React.FC<Props> = ({
                 تصدير واستيراد Excel الشامل
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1">
-                يشمل: القرارات، المراحل، المعالم، المواقع، النقاط، حزم المشتريات، سايكو، مايلسايت، المحلي، CMDB، البلاغات، المخاطر، الافتراضات، والتوظيف.
+                يشمل: مهام الإدارة (8 مسارات / 81 مهمة)، التوظيف الشهري، القرارات، المراحل، المعالم، المواقع، النقاط، المشتريات، سايكو، مايلسايت، المحلي، CMDB، البلاغات، المخاطر، والافتراضات.
               </p>
             </div>
             <div className="flex gap-2 mt-3">

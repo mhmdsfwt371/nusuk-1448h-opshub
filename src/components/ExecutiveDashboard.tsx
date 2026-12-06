@@ -135,6 +135,12 @@ export const ExecutiveDashboard: React.FC<Props> = ({ state, onMutate, onNavigat
   const openDecisionGates = decisionGates.length - closedGates;
   const openTickets = state.tickets.filter((t) => t.status !== 'resolved');
   const p1Tickets = openTickets.filter((t) => t.severity === 'P1');
+  const pmTasksDone = state.pmTasks.filter((t) => t.status.includes('مكتمل')).length;
+  const pmTasksPct = Math.round((pmTasksDone / Math.max(1, state.pmTasks.length)) * 100);
+  const haramChecksDone =
+    (state.haramEarlyStart.permissionsReady ? 1 : 0) +
+    (state.haramEarlyStart.stockReady ? 1 : 0) +
+    (state.haramEarlyStart.crewReady ? 1 : 0);
 
   const surveyPct = Math.round((totalSurveyed / Math.max(1, totalPoints)) * 100);
   const demoPct = Math.round((demosDone / Math.max(1, demoPoints.length)) * 100);
@@ -258,7 +264,7 @@ export const ExecutiveDashboard: React.FC<Props> = ({ state, onMutate, onNavigat
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm transition"
             >
               <FileSpreadsheet className="w-4 h-4" />
-              تصدير Excel الشامل (12 شيت)
+              تصدير Excel الشامل (16 شيت)
             </button>
             <button
               onClick={() => exportToPrimaveraXER(state)}
@@ -384,19 +390,19 @@ export const ExecutiveDashboard: React.FC<Props> = ({ state, onMutate, onNavigat
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <KpiCard
           large={tvWallMode}
-          title={`نطاق العمل (${state.zones.length} موقعًا)`}
-          value={totalPoints}
-          subtext={`مرصود: ${totalSurveyed.toLocaleString('en-US')} (${surveyPct}%)`}
-          trendTag="انقر لعرض تفصيل المواقع ←"
+          title="مسح أغسطس وبوابة المسح"
+          value={state.portalTelemetry.surveyedFromAugust}
+          subtext={`بالبوابة: ${state.portalTelemetry.portalSurveyedCount.toLocaleString('en-US')}/${state.portalTelemetry.totalPortalScope.toLocaleString('en-US')} (99%)`}
+          trendTag="انقر لعرض بوابة المسح ←"
           icon={<MapPin className="w-6 h-6" />}
           accent="emerald"
-          onClick={() => setDrilldown('scope')}
+          onClick={() => onNavigate('portal_tasks')}
         />
         <KpiCard
           large={tvWallMode}
-          title="الديموهات الميدانية"
+          title="الديموهات القيادية"
           value={`${demosDone} / ${demoPoints.length}`}
-          subtext="متبقي ديمو ممر عرفات"
+          subtext="متبقي نقطة ممر عرفات"
           trendTag="انقر لمعاينة الديموهات ←"
           icon={<CheckCircle2 className="w-6 h-6" />}
           accent="gold"
@@ -404,29 +410,29 @@ export const ExecutiveDashboard: React.FC<Props> = ({ state, onMutate, onNavigat
         />
         <KpiCard
           large={tvWallMode}
-          title="المركّب والمعتمد"
-          value={`${totalInstalled} / ${totalAccepted}`}
-          subtext={`جاهز للتركيب الآن: ${totalSiteReady}`}
-          trendTag="انقر لحالة المواقع ←"
+          title="شيت المهام الموحد (8 مسارات)"
+          value={`${pmTasksDone} / ${state.pmTasks.length}`}
+          subtext={`نسبة الإنجاز: ${pmTasksPct}%`}
+          trendTag="انقر لفتح شيت المهام ←"
           icon={<Radio className="w-6 h-6" />}
           accent="sky"
-          onClick={() => setDrilldown('installed')}
+          onClick={() => onNavigate('portal_tasks')}
         />
         <KpiCard
           large={tvWallMode}
-          title="القوة الميدانية"
-          value={totalTeams}
-          subtext={`${totalTechs} فنيًا · 30 يوم عمل`}
-          trendTag="انقر لتوزيع الفرق ←"
+          title="القوة الميدانية التخطيطية"
+          value={40}
+          subtext="150 فنيًا + 19 مهندسًا"
+          trendTag="انقر للتدرج الشهري ←"
           icon={<Users className="w-6 h-6" />}
           accent="indigo"
-          onClick={() => setDrilldown('teams')}
+          onClick={() => onNavigate('governance')}
         />
         <KpiCard
           large={tvWallMode}
           title="بوابات القرار المفتوحة"
           value={`${openDecisionGates} / ${decisionGates.length}`}
-          subtext="بيد الوزارة وكدانة وعلم"
+          subtext="الوزارة وكدانة وسار والحرم"
           trendTag="انقر لعرض البوابات ←"
           icon={<ShieldAlert className="w-6 h-6" />}
           accent={openDecisionGates > 0 ? 'rose' : 'emerald'}
@@ -434,14 +440,103 @@ export const ExecutiveDashboard: React.FC<Props> = ({ state, onMutate, onNavigat
         />
         <KpiCard
           large={tvWallMode}
-          title="بلاغات العمليات SLA"
+          title="بلاغات ومتابعات حرجة"
           value={openTickets.length}
-          subtext={p1Tickets.length > 0 ? `${p1Tickets.length} بلاغ حرج P1` : 'لا بلاغات P1'}
-          trendTag="انقر لعرض البلاغات ←"
+          subtext={p1Tickets.length > 0 ? `${p1Tickets.length} أولوية قصوى P1` : 'لا بلاغات P1'}
+          trendTag="انقر لعرض التفاصيل ←"
           icon={<AlertTriangle className="w-6 h-6" />}
           accent={p1Tickets.length > 0 ? 'rose' : 'slate'}
           onClick={() => setDrilldown('tickets')}
         />
+      </div>
+
+      {/* NEW: Presentation-Ready Twin Spotlight (Mina Camera/LPR/NVR Demo + Holy Haram 15 Dec Early Start) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <CollapsibleCard
+          title="تجربة كاميرات الوزارة في منى (Ministry Camera Demo)"
+          subtitle={state.minaCameraDemo.location}
+          badge={state.minaCameraDemo.nvrRunningInMina ? 'NVR يعمل في منى' : 'قيد التجهيز'}
+          icon={<MonitorPlay className="w-5 h-5" />}
+        >
+          <div className="grid grid-cols-3 gap-3 text-center mb-3">
+            <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800">
+              <div className="text-3xl font-black font-mono text-emerald-600 dark:text-emerald-300">
+                {state.minaCameraDemo.ministryCameras}
+              </div>
+              <div className="text-xs font-bold mt-1">كاميرات الوزارة</div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-sky-50/70 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-800">
+              <div className="text-3xl font-black font-mono text-sky-600 dark:text-sky-300">
+                {state.minaCameraDemo.lprCameras}
+              </div>
+              <div className="text-xs font-bold mt-1">كاميرات قراءة اللوحات LPR</div>
+            </div>
+            <div className="p-3.5 rounded-2xl bg-amber-50/70 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800">
+              <div className="text-xl font-black font-mono text-amber-600 dark:text-amber-300 mt-1">NVR LIVE</div>
+              <div className="text-xs font-bold mt-1.5">يعمل بمبنى الوزارة</div>
+            </div>
+          </div>
+          <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl">
+            <strong>الحالة الحالية:</strong> {state.minaCameraDemo.coordinationStatus}
+          </p>
+        </CollapsibleCard>
+
+        <CollapsibleCard
+          title="المسجد الحرام: مسار البدء المبكر المحتمل (15 ديسمبر 2026)"
+          subtitle="يلزم تحقق الشروط الثلاثة معاً (انقر على أي شرط لتحديثه أثناء الاجتماع)"
+          badge={`${haramChecksDone}/3 شروط محققة`}
+          icon={<CheckCircle2 className="w-5 h-5" />}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs mb-3">
+            {[
+              {
+                key: 'permissionsReady' as const,
+                title: '1. الموافقات والتصاريح',
+                desc: 'نافذة العمل وتصاريح الدخول',
+                ready: state.haramEarlyStart.permissionsReady,
+              },
+              {
+                key: 'stockReady' as const,
+                title: '2. جاهزية الأجهزة',
+                desc: 'مخزون مفحوص ومعتمد',
+                ready: state.haramEarlyStart.stockReady,
+              },
+              {
+                key: 'crewReady' as const,
+                title: '3. جاهزية الفريق',
+                desc: state.haramEarlyStart.crewSpec,
+                ready: state.haramEarlyStart.crewReady,
+              },
+            ].map((chk) => (
+              <button
+                key={chk.key}
+                type="button"
+                onClick={() =>
+                  onMutate((s) => ({
+                    ...s,
+                    haramEarlyStart: { ...s.haramEarlyStart, [chk.key]: !s.haramEarlyStart[chk.key] },
+                  }))
+                }
+                className={`p-3 rounded-2xl border-2 text-right transition ${
+                  chk.ready
+                    ? 'bg-emerald-50/70 dark:bg-emerald-950/35 border-emerald-400 dark:border-emerald-700'
+                    : 'bg-rose-50/60 dark:bg-rose-950/25 border-rose-300 dark:border-rose-800'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-extrabold text-slate-900 dark:text-white">{chk.title}</span>
+                  <StatusBadge status={chk.ready ? 'done' : 'at_risk'} label={chk.ready ? 'جاهز' : 'معلّق'} />
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">{chk.desc}</div>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl">
+            {haramChecksDone === 3
+              ? '✓ اكتملت الشروط الثلاثة — جاهز للانطلاق المبكر في 15 ديسمبر 2026!'
+              : state.haramEarlyStart.ruleNote}
+          </p>
+        </CollapsibleCard>
       </div>
 
       {/* Collapsible Block 1: Big Radial Gauges + Scope Donut (Readable from Across the Room!) */}

@@ -9,6 +9,8 @@ import {
   LocalQuoteItem,
   MilesightLot,
   Milestone,
+  MonthlyStaffingRow,
+  PMTaskItem,
   PointStage,
   ProcurementPackage,
   ProjectPhase,
@@ -333,6 +335,48 @@ export function exportProjectToExcel(state: ProjectState) {
     'Team_Staffing'
   );
 
+  // 15. Unified 8-Track PM Tasks (81+ tasks)
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.pmTasks.map((t) => ({
+        ID: t.id,
+        WBS_Code: t.wbsCode,
+        Track_Code: t.trackCode,
+        Track_Name: t.trackName,
+        Task_Title: t.taskTitle,
+        Sub_Task: t.subTask,
+        Deliverable: t.deliverable,
+        Owner: t.owner,
+        Status: t.status,
+        Latest_Update: t.latestUpdate,
+        Observed_Date: t.observedDateGreg,
+        Due_Date: t.dueDateGreg,
+        Ministry_Expects: t.ministryExpects,
+        AFAQY_Expects: t.afaqyExpects,
+        Notes: t.notes,
+      }))
+    ),
+    'PM_Tasks_8_Tracks'
+  );
+
+  // 16. Monthly Staffing Ramp-Up Plan
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      state.monthlyStaffing.map((m) => ({
+        ID: m.id,
+        Month_AR: m.month,
+        Month_EN: m.enMonth,
+        Teams: m.teams,
+        Technicians: m.technicians,
+        Engineers: m.engineers,
+        Condition: m.workAndSupplyCondition,
+      }))
+    ),
+    'Monthly_Staffing_Plan'
+  );
+
   const dateTag = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `AFAQY_Nusuk_1448H_Master_Workbook_${dateTag}.xlsx`);
 }
@@ -589,6 +633,44 @@ export async function importMasterExcelWorkbook(
       note: r.Note ? String(r.Note) : undefined,
     })) as StaffingItem[];
     touched.push(`التوظيف (${stfRows.length})`);
+  }
+
+  const pmtRows = rowsOf('PM_Tasks_8_Tracks');
+  if (pmtRows && pmtRows.length > 0) {
+    next.pmTasks = pmtRows.map((r, i) => ({
+      id: String(r.ID || `pmt-imp-${i}`),
+      wbsCode: String(r.WBS_Code ?? `${i + 1}`),
+      trackCode: String(r.Track_Code ?? 'PM-02'),
+      trackName: String(r.Track_Name ?? ''),
+      taskTitle: String(r.Task_Title ?? ''),
+      subTask: String(r.Sub_Task ?? ''),
+      deliverable: String(r.Deliverable ?? ''),
+      owner: String(r.Owner ?? 'أفاقي'),
+      status: String(r.Status ?? 'قيد الانتظار'),
+      description: '',
+      source: 'Excel Import',
+      latestUpdate: String(r.Latest_Update ?? ''),
+      observedDateGreg: String(r.Observed_Date ?? ''),
+      dueDateGreg: String(r.Due_Date ?? ''),
+      ministryExpects: String(r.Ministry_Expects ?? ''),
+      afaqyExpects: String(r.AFAQY_Expects ?? ''),
+      notes: String(r.Notes ?? ''),
+    })) as PMTaskItem[];
+    touched.push(`شيت المهام (${pmtRows.length})`);
+  }
+
+  const mspRows = rowsOf('Monthly_Staffing_Plan');
+  if (mspRows && mspRows.length > 0) {
+    next.monthlyStaffing = mspRows.map((r, i) => ({
+      id: String(r.ID || `ms-${i}`),
+      month: String(r.Month_AR ?? ''),
+      enMonth: String(r.Month_EN ?? ''),
+      teams: Number(r.Teams ?? 0),
+      technicians: Number(r.Technicians ?? 0),
+      engineers: Number(r.Engineers ?? 0),
+      workAndSupplyCondition: String(r.Condition ?? ''),
+    })) as MonthlyStaffingRow[];
+    touched.push(`التدرج الشهري (${mspRows.length})`);
   }
 
   // Fallback: if user uploaded a single-sheet survey points file with arbitrary sheet name

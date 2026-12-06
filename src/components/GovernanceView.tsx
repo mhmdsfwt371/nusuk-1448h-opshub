@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
 import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from 'recharts';
+import {
   AlertTriangle,
   Building2,
   CheckCircle2,
@@ -297,6 +307,82 @@ export const GovernanceView: React.FC<Props> = ({ state, onMutate }) => {
               )}
             </div>
           </CollapsibleCard>
+
+          {/* NEW: Field Crews by Work Area (Slide 12) + Monthly Ramp-Up Plan (Slides 13-14) */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <div className="xl:col-span-5">
+              <CollapsibleCard
+                title="الفرق الميدانية حسب منطقة العمل (40 فريق / 150 فني / 19 مهندس)"
+                subtitle="موارد تخطيطية تُفعّل عند تحقق شرط البدء لكل منطقة"
+                badge="5 مناطق"
+              >
+                <div className="overflow-x-auto">
+                  <table className="w-full text-right text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                        <th className="py-2 px-2">المنطقة</th>
+                        <th className="py-2 px-2 text-center">الفرق</th>
+                        <th className="py-2 px-2 text-center">الفنيون</th>
+                        <th className="py-2 px-2 text-center">المهندسون</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                      {state.areaCrews.map((ac) => (
+                        <tr key={ac.id}>
+                          <td className="py-2.5 px-2">
+                            <div className="font-bold text-slate-900 dark:text-white">{ac.area}</div>
+                            <div className="text-[10px] text-slate-500">{ac.startCondition}</div>
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono font-bold">{ac.teams}</td>
+                          <td className="py-2.5 px-2 text-center font-mono font-bold text-emerald-600">{ac.technicians}</td>
+                          <td className="py-2.5 px-2 text-center font-mono font-bold text-sky-600">{ac.engineers}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </CollapsibleCard>
+            </div>
+
+            <div className="xl:col-span-7">
+              <CollapsibleCard
+                title="خطة الاحتياج والتدرج الشهري للفرق (ديسمبر 2026 ← يوليو 2027)"
+                subtitle="تفعيل تدريجي مرتبط بوصول شحنات مايلسايت وسايكو وجاهزية المواقع، ثم الفك في يونيو"
+                badge="التدرج الشهري"
+              >
+                <div className="h-56 mb-4" dir="ltr">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={state.monthlyStaffing}>
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                      <XAxis dataKey="enMonth" tick={{ fontSize: 10 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip contentStyle={{ borderRadius: '12px', fontSize: '12px' }} />
+                      <Legend wrapperStyle={{ fontSize: '12px' }} />
+                      <Bar dataKey="technicians" name="الفنيون (Technicians)" fill="#10b981" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="teams" name="الفرق (Teams)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="engineers" name="المهندسون (Engineers)" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="space-y-2 text-xs max-h-56 overflow-y-auto">
+                  {state.monthlyStaffing.map((ms) => (
+                    <div
+                      key={ms.id}
+                      className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div>
+                        <span className="font-bold text-slate-900 dark:text-white">{ms.month}: </span>
+                        <span className="text-slate-600 dark:text-slate-300">{ms.workAndSupplyCondition}</span>
+                      </div>
+                      <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                        {ms.teams} فرق / {ms.technicians} فني / {ms.engineers} م
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </CollapsibleCard>
+            </div>
+          </div>
         </div>
       )}
 

@@ -2,6 +2,8 @@ export type RoleMode = 'executive' | 'pm' | 'field' | 'mobile_tech' | 'qa_tech';
 
 export type NavTab =
   | 'dashboard'
+  | 'portal_tasks'
+  | 'meetings'
   | 'schedule'
   | 'field'
   | 'mobile'
@@ -12,14 +14,125 @@ export type NavTab =
   | 'governance'
   | 'sync';
 
+export interface MeetingActionProposal {
+  id: string;
+  kind: 'update_task' | 'new_task' | 'decision_update';
+  matchedTaskCode?: string;
+  trackCode: string;
+  title: string;
+  owner: string;
+  newStatus: string;
+  updateText: string;
+  dueDate?: string;
+  ministryExpects?: string;
+  afaqyExpects?: string;
+  selected: boolean;
+}
+
+export interface MeetingRecord {
+  id: string;
+  meetingType: 'اجتماع الأحد' | 'اجتماع الأربعاء' | 'اجتماع طارئ / فني';
+  date: string;
+  title: string;
+  attendees: string;
+  transcriptSummary: string;
+  translationEn?: string;
+  appliedActionsCount: number;
+  decisionsSummary: string[];
+}
+
 export type StatusLevel = 'done' | 'in_progress' | 'at_risk' | 'pending' | 'blocked';
+
+export interface PMTaskItem {
+  id: string;
+  wbsCode: string;
+  taskTitle: string;
+  subTask: string;
+  trackName: string;
+  deliverable: string;
+  trackCode: string;
+  status: string; // 'مكتمل' | 'قيد التنفيذ' | 'قيد الانتظار' | 'متأخر'
+  description: string;
+  owner: string;
+  source: string;
+  latestUpdate: string;
+  observedDateGreg: string;
+  dueDateGreg: string;
+  notes: string;
+  ministryExpects: string;
+  afaqyExpects: string;
+}
+
+export interface PortalTelemetry {
+  portalUrl: string;
+  portalVersion: string;
+  lastApiSyncAt: string;
+  surveyedFromAugust: number; // 2,630 from updated readiness deck
+  totalPortalScope: number; // 2,082 on survey.nusukcard.net
+  reactivation1447: number; // 851
+  newInstall1448: number; // 1,230
+  visitedCount: number; // 2,075
+  portalSurveyedCount: number; // 2,062
+  installedOnPortal: number; // 1
+  demoInstallationsTotal: number; // 11 on portal / 5 leadership demos (4 done)
+  obstacleFreeCount: number; // 1,079
+  withObstaclesCount: number; // 996
+  obstaclesBreakdown: { label: string; count: number }[];
+  workflowFunnel: { stage: string; count: number; note?: string }[];
+  portalZoneBreakdown: { zone: string; done: number; total: number; pct: number }[];
+  serviceCompaniesTotal: number; // 213
+  assignedCompanySites: number; // 1,314
+  topCompanies: { name: string; sites: number }[];
+  iotSensorsBound: number; // 8,153
+  iotGatewaysBound: number; // 679
+  matchedSerialsCount: number; // 18
+  dbBackupDocsCount: number; // 52,828
+  surveyTechLeaderboard: { name: string; visits: number; points: number }[];
+}
+
+export interface MinaCameraDemo {
+  ministryCameras: number; // 6
+  lprCameras: number; // 3
+  nvrRunningInMina: boolean;
+  location: string;
+  coordinationStatus: string;
+}
+
+export interface HaramEarlyStart {
+  possibleStartDate: string; // 2026-12-15
+  permissionsReady: boolean;
+  stockReady: boolean;
+  crewReady: boolean;
+  crewSpec: string;
+  ruleNote: string;
+}
+
+export interface AreaCrewRow {
+  id: string;
+  area: string;
+  enArea: string;
+  teams: number;
+  technicians: number;
+  engineers: number;
+  startCondition: string;
+}
+
+export interface MonthlyStaffingRow {
+  id: string;
+  month: string;
+  enMonth: string;
+  teams: number;
+  technicians: number;
+  engineers: number;
+  workAndSupplyCondition: string;
+}
 
 export interface ProjectPhase {
   id: string;
   stageNum: number;
   name: string;
   enName: string;
-  startDate: string; // YYYY-MM-DD
+  startDate: string;
   endDate: string;
   calendarDays: number;
   workingDays: number | null;
@@ -27,7 +140,7 @@ export interface ProjectPhase {
   owner: string;
   isCritical: boolean;
   isControlGate: boolean;
-  progress: number; // 0-100
+  progress: number;
   status: StatusLevel;
   notes: string;
 }
@@ -82,8 +195,8 @@ export interface SiteZone {
   constraint: string;
   technicalFeature: string;
   kitType: 'camp_4port' | 'corridor_8port_solar' | 'permanent_special' | 'camera_only';
-  mapX: number; // 0-100 SVG coordinate
-  mapY: number; // 0-100 SVG coordinate
+  mapX: number;
+  mapY: number;
   lat: number;
   lng: number;
 }
@@ -339,6 +452,9 @@ export interface GitHubSyncConfig {
   lastSyncedSha?: string | null;
   lastSyncedAt: string | null;
   selfHostedApiUrl: string;
+  oneDriveTasksPath?: string;
+  portalEmail?: string;
+  geminiApiKey?: string;
 }
 
 export interface ProjectState {
@@ -348,6 +464,13 @@ export interface ProjectState {
   season: string;
   ministryFilesPrepared: number;
   hostingSelection: 'undecided' | 'afaaqy' | 'elm';
+  portalTelemetry: PortalTelemetry;
+  pmTasks: PMTaskItem[];
+  meetings: MeetingRecord[];
+  minaCameraDemo: MinaCameraDemo;
+  haramEarlyStart: HaramEarlyStart;
+  areaCrews: AreaCrewRow[];
+  monthlyStaffing: MonthlyStaffingRow[];
   phases: ProjectPhase[];
   windows: ExecutionWindow[];
   milestones: Milestone[];
@@ -370,4 +493,28 @@ export interface ProjectState {
   actionItems: ActionItem[];
   trials: TechnicalTrial[];
   hostingChecklist: HostingChecklistItem[];
+}
+
+declare global {
+  interface Window {
+    nusukDesktop?: {
+      isElectron: boolean;
+      syncPortalApi: (creds: {
+        portalUrl?: string;
+        email: string;
+        password: string;
+      }) => Promise<{
+        ok: boolean;
+        error?: string;
+        summary?: Partial<PortalTelemetry>;
+        rawCounts?: Record<string, number>;
+      }>;
+      readOneDriveTasks: (filePath: string) => Promise<{
+        ok: boolean;
+        error?: string;
+        base64?: string;
+        mtime?: string;
+      }>;
+    };
+  }
 }

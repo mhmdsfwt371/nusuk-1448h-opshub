@@ -1,6 +1,6 @@
 {
   "name": "nusuk-1448h-opshub",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "description": "منظومة أفاقي الموحدة لإدارة وتخطيط وتشغيل مشروع قارئات نُسُك لموسم حج 1448هـ",
   "type": "module",

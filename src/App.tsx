@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  Bot,
   CalendarRange,
   CloudCog,
   CloudDownload,
+  CloudLightning,
   CloudUpload,
   Cpu,
   LayoutDashboard,
@@ -31,6 +33,8 @@ import {
   RoleMode,
 } from './types';
 import { ExecutiveDashboard } from './components/ExecutiveDashboard';
+import { PortalAndTasksView } from './components/PortalAndTasksView';
+import { MeetingCopilotView } from './components/MeetingCopilotView';
 import { ScheduleGanttView } from './components/ScheduleGanttView';
 import { FieldRolloutView } from './components/FieldRolloutView';
 import { MobileFieldApp } from './components/MobileFieldApp';
@@ -42,8 +46,10 @@ import { GovernanceView } from './components/GovernanceView';
 import { SyncExportView } from './components/SyncExportView';
 import { pullStateFromGitHub, pushStateToGitHub } from './utils/githubSync';
 
-const STORAGE_KEY = 'afaqy_nusuk_1448h_opshub_state_v2';
-const SYNC_KEY = 'afaqy_nusuk_1448h_sync_cfg_v1';
+const STORAGE_KEY = 'afaqy_nusuk_1448h_opshub_state_v3';
+const SYNC_KEY = 'afaqy_nusuk_1448h_sync_cfg_v2';
+const DEFAULT_ONEDRIVE_PATH =
+  'C:\\Users\\Safwat\\OneDrive - AFAQY\\Mina-Project\\Nusuk Readers 1448\\المهام - 18-10-2026 (4).xlsx';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -52,31 +58,53 @@ interface BeforeInstallPromptEvent extends Event {
 
 const ROLE_OPTIONS: { id: RoleMode; label: string; defaultTab: NavTab; person: string }[] = [
   { id: 'pm', label: 'مدير المشروع (الكل)', defaultTab: 'dashboard', person: 'محمد صفوت' },
-  { id: 'executive', label: 'القيادة والوزارة (PMO)', defaultTab: 'dashboard', person: 'محمد شعراوي / الوزارة' },
+  { id: 'executive', label: 'العرض التنفيذي والوزارة', defaultTab: 'dashboard', person: 'محمد شعراوي / الوزارة' },
   { id: 'field', label: 'قيادة الميدان (40 فريقًا)', defaultTab: 'field', person: 'محمد شكري / مصطفى مجدي' },
   { id: 'mobile_tech', label: 'تطبيق الفني الميداني', defaultTab: 'mobile', person: 'فريق مكة الميداني' },
   { id: 'qa_tech', label: 'البرمجيات والربط (QA)', defaultTab: 'operations', person: 'سيد لاشين' },
 ];
 
-const NAV_ITEMS: { id: NavTab; label: string; short: string; icon: React.FC<{ className?: string }> }[] = [
-  { id: 'dashboard', label: 'لوحة القيادة الحية', short: 'القيادة', icon: LayoutDashboard },
-  { id: 'schedule', label: 'الجدول والمسار الحرج', short: 'الجدول P6', icon: CalendarRange },
-  { id: 'field', label: 'النشر الميداني والمواقع', short: 'المواقع', icon: Package },
-  { id: 'mobile', label: 'تطبيق الفني الميداني', short: 'الفني', icon: Smartphone },
-  { id: 'map', label: 'خريطة المشاعر الحية', short: 'الخريطة', icon: Map },
-  { id: 'procurement', label: 'المشتريات والتوريد', short: 'التوريد', icon: Truck },
-  { id: 'assets', label: 'سجل الأصول CMDB', short: 'الأصول', icon: Cpu },
-  { id: 'operations', label: 'العمليات وبلاغات SLA', short: 'SLA والربط', icon: Activity },
-  { id: 'governance', label: 'الحوكمة والمخاطر والفريق', short: 'الحوكمة', icon: ShieldCheck },
-  { id: 'sync', label: 'Excel ومزامنة GitHub', short: 'مزامنة', icon: CloudCog },
+const NAV_GROUPS: {
+  groupTitle: string;
+  items: { id: NavTab; label: string; short: string; icon: React.FC<{ className?: string }>; highlight?: boolean }[];
+}[] = [
+  {
+    groupTitle: 'العرض التنفيذي والاجتماعات',
+    items: [
+      { id: 'dashboard', label: 'لوحة القيادة الحية (العرض)', short: 'القيادة', icon: LayoutDashboard },
+      { id: 'portal_tasks', label: 'بوابة المسح وشيت المهام (81)', short: 'المهام', icon: CloudLightning },
+      { id: 'meetings', label: 'مساعد اجتماعات الأحد والأربعاء', short: 'الاجتماعات', icon: Bot, highlight: true },
+    ],
+  },
+  {
+    groupTitle: 'التخطيط والتنفيذ الميداني',
+    items: [
+      { id: 'schedule', label: 'الجدول الزمني والمسار الحرج', short: 'الجدول P6', icon: CalendarRange },
+      { id: 'field', label: 'المواقع الـ 11 والفرق', short: 'المواقع', icon: Package },
+      { id: 'map', label: 'خريطة المشاعر التفاعلية', short: 'الخريطة', icon: Map },
+      { id: 'mobile', label: 'تطبيق الفني الميداني', short: 'الفني', icon: Smartphone },
+    ],
+  },
+  {
+    groupTitle: 'التوريد والتشغيل والحوكمة',
+    items: [
+      { id: 'procurement', label: 'المشتريات وتوريد الأجهزة', short: 'التوريد', icon: Truck },
+      { id: 'assets', label: 'سجل الأصول التقنية CMDB', short: 'الأصول', icon: Cpu },
+      { id: 'operations', label: 'غرفة العمليات وبلاغات SLA', short: 'العمليات', icon: Activity },
+      { id: 'governance', label: 'الفريق والتدرج الشهري والمخاطر', short: 'الحوكمة', icon: ShieldCheck },
+      { id: 'sync', label: 'Excel الشامل ومزامنة GitHub', short: 'مزامنة', icon: CloudCog },
+    ],
+  },
 ];
+
+const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 function loadInitialState(): ProjectState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as ProjectState;
-      if (parsed && Array.isArray(parsed.zones) && Array.isArray(parsed.phases)) {
+      if (parsed && Array.isArray(parsed.zones) && Array.isArray(parsed.pmTasks)) {
         return parsed;
       }
     }
@@ -103,6 +131,9 @@ function loadSyncConfig(): GitHubSyncConfig {
     lastSyncedSha: null,
     lastSyncedAt: null,
     selfHostedApiUrl: 'http://localhost:4480',
+    oneDriveTasksPath: DEFAULT_ONEDRIVE_PATH,
+    portalEmail: 'mohammed.safwat@afaqy.com',
+    geminiApiKey: '',
   };
 }
 
@@ -111,7 +142,6 @@ export default function App() {
   const [syncConfig, setSyncConfig] = useState<GitHubSyncConfig>(loadSyncConfig);
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
   const [role, setRole] = useState<RoleMode>('pm');
-  // Start in Royal Dark Command Theme for maximum visual impact (with 1-click toggle)
   const [darkMode, setDarkMode] = useState<boolean>(true);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -309,10 +339,10 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
-      {/* Collapsible Desktop Sidebar */}
+      {/* Grouped, Crystal-Clear Collapsible Desktop Sidebar */}
       <aside
         className={`hidden lg:flex flex-col shrink-0 bg-slate-900 text-slate-100 border-l border-slate-800/80 sticky top-0 h-screen transition-all duration-300 no-print ${
-          sidebarCollapsed ? 'w-20' : 'w-64'
+          sidebarCollapsed ? 'w-20' : 'w-68'
         }`}
       >
         <div className="p-4 border-b border-slate-800 flex items-center justify-between gap-2">
@@ -323,7 +353,7 @@ export default function App() {
             {!sidebarCollapsed && (
               <div className="truncate">
                 <h1 className="font-extrabold text-sm leading-tight text-white">Nusuk OpsHub 1448H</h1>
-                <p className="text-[11px] text-gold-400 font-semibold">أفاقي لتقنية المعلومات</p>
+                <p className="text-[11px] text-gold-400 font-semibold">أفاقي لتقنية المعلومات · v3.0</p>
               </div>
             )}
           </div>
@@ -336,43 +366,54 @@ export default function App() {
           </button>
         </div>
 
-        <nav className="flex-1 p-2.5 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                title={sidebarCollapsed ? item.label : undefined}
-                className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
-                  active
-                    ? 'bg-gradient-to-l from-emerald-600 to-emerald-700 text-white shadow-md shadow-emerald-950/50'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`}
-              >
-                <span className={`flex items-center gap-2.5 ${sidebarCollapsed ? 'mx-auto' : ''}`}>
-                  <Icon className="w-4 h-4 shrink-0" />
-                  {!sidebarCollapsed && <span>{item.label}</span>}
-                </span>
-                {!sidebarCollapsed && item.id === 'operations' && openTicketCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-mono">
-                    {openTicketCount}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        <nav className="flex-1 p-2.5 space-y-4 overflow-y-auto">
+          {NAV_GROUPS.map((grp) => (
+            <div key={grp.groupTitle} className="space-y-1">
+              {!sidebarCollapsed && (
+                <div className="px-3 py-1 text-[10px] font-bold tracking-wide text-slate-400/90 uppercase">
+                  {grp.groupTitle}
+                </div>
+              )}
+              {grp.items.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setActiveTab(item.id)}
+                    title={sidebarCollapsed ? item.label : undefined}
+                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all ${
+                      active
+                        ? 'bg-gradient-to-l from-emerald-600 to-emerald-700 text-white shadow-md shadow-emerald-950/50'
+                        : item.highlight
+                        ? 'bg-gold-500/10 text-gold-400 border border-gold-500/25 hover:bg-gold-500/20'
+                        : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                    }`}
+                  >
+                    <span className={`flex items-center gap-2.5 ${sidebarCollapsed ? 'mx-auto' : ''}`}>
+                      <Icon className="w-4 h-4 shrink-0" />
+                      {!sidebarCollapsed && <span>{item.label}</span>}
+                    </span>
+                    {!sidebarCollapsed && item.id === 'operations' && openTicketCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-mono">
+                        {openTicketCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {!sidebarCollapsed && (
-          <div className="p-3.5 border-t border-slate-800 text-[11px] text-slate-400 space-y-1.5">
+          <div className="p-3.5 border-t border-slate-800 text-[11px] text-slate-400 space-y-1">
             <div className="flex items-center justify-between">
               <span>المسؤول النشط:</span>
               <span className="text-emerald-400 font-bold">{activeRoleMeta.person}</span>
             </div>
             <div className="text-[10px] text-slate-500">
-              نسخة مزدوجة: Desktop (.exe) + GitHub Web PWA
+              مربوط مع survey.nusukcard.net + OneDrive + GitHub
             </div>
           </div>
         )}
@@ -392,7 +433,7 @@ export default function App() {
               </button>
             </div>
             <div className="flex-1 py-3 space-y-1 overflow-y-auto">
-              {NAV_ITEMS.map((item) => {
+              {ALL_NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 return (
                   <button
@@ -418,7 +459,6 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Command Header */}
         <header className="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 no-print">
           <div className="flex items-center gap-3">
             <button
@@ -430,16 +470,23 @@ export default function App() {
             </button>
             <div className="hidden sm:block">
               <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
+                {ALL_NAV_ITEMS.find((n) => n.id === activeTab)?.label}
               </div>
               <div className="text-[11px] text-slate-500">
-                {quickSyncMsg ?? 'حفظ تلقائي نشط · تحكم إداري كامل + استيراد وتصدير Excel شامل'}
+                {quickSyncMsg ?? 'حفظ تلقائي نشط · جاهز للعرض التنفيذي واجتماعات الأحد والأربعاء'}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap justify-end">
-            {/* PWA Desktop Install Button (shows automatically in Chrome/Edge) */}
+            <button
+              onClick={() => setActiveTab('meetings')}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-700 dark:text-gold-400 text-xs font-extrabold transition"
+            >
+              <Bot className="w-3.5 h-3.5" />
+              اجتماع الأحد / الأربعاء
+            </button>
+
             {installPrompt && (
               <button
                 onClick={async () => {
@@ -453,7 +500,6 @@ export default function App() {
               </button>
             )}
 
-            {/* Quick 1-Click GitHub Pull/Push Buttons */}
             <div className="hidden md:inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-800 text-[11px] font-bold">
               <button
                 onClick={handleQuickPull}
@@ -474,7 +520,6 @@ export default function App() {
               </button>
             </div>
 
-            {/* Role Switcher */}
             <select
               value={role}
               onChange={(e) => handleRoleChange(e.target.value as RoleMode)}
@@ -498,10 +543,27 @@ export default function App() {
           </div>
         </header>
 
-        {/* Main View Canvas */}
         <main className="flex-1 p-4 sm:p-6 max-w-[1680px] w-full mx-auto pb-24 lg:pb-8">
           {activeTab === 'dashboard' && (
             <ExecutiveDashboard state={state} onMutate={mutate} onNavigate={setActiveTab} />
+          )}
+          {activeTab === 'portal_tasks' && (
+            <PortalAndTasksView
+              state={state}
+              oneDrivePath={syncConfig.oneDriveTasksPath || DEFAULT_ONEDRIVE_PATH}
+              portalEmail={syncConfig.portalEmail || ''}
+              onSavePortalEmail={(portalEmail) => setSyncConfig((p) => ({ ...p, portalEmail }))}
+              onSaveOneDrivePath={(oneDriveTasksPath) => setSyncConfig((p) => ({ ...p, oneDriveTasksPath }))}
+              onMutate={mutate}
+            />
+          )}
+          {activeTab === 'meetings' && (
+            <MeetingCopilotView
+              state={state}
+              geminiApiKey={syncConfig.geminiApiKey || ''}
+              onSaveGeminiKey={(geminiApiKey) => setSyncConfig((p) => ({ ...p, geminiApiKey }))}
+              onMutate={mutate}
+            />
           )}
           {activeTab === 'schedule' && <ScheduleGanttView state={state} onMutate={mutate} />}
           {activeTab === 'field' && (
@@ -555,9 +617,8 @@ export default function App() {
           )}
         </main>
 
-        {/* Bottom Quick Nav for Mobile */}
         <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 px-1 py-1.5 no-print">
-          {[NAV_ITEMS[0], NAV_ITEMS[2], NAV_ITEMS[3], NAV_ITEMS[4], NAV_ITEMS[7]].map((item) => {
+          {[ALL_NAV_ITEMS[0], ALL_NAV_ITEMS[1], ALL_NAV_ITEMS[2], ALL_NAV_ITEMS[4], ALL_NAV_ITEMS[6]].map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
